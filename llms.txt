@@ -53,7 +53,7 @@ const client = new WxPayClient({
 - **H5**: `new H5Service(client).createOrder(req)` (returns `data.h5_url`)
 - **Native QR**: `new NativeService(client).createOrder(req)` (returns `data.code_url`)
 - **Order Query / Close / Refund**: Inherited from `BasePaymentService` (`queryOrderByOutTradeNo`, `queryOrderByTransactionId`, `queryOrderById`, `closeOrder`, `createRefund`, `queryRefund`, `applyAbnormalRefund`) or dedicated `RefundService` (`create`, `queryByOutRefundNo`, `applyAbnormalRefund`).
-- **Client Bridge Helpers**: `buildJsapiBridgeConfig`, `buildMiniProgramBridgeConfig`, `buildAppBridgeConfig`, `buildPayScore*BridgeConfig`, `buildMerchantTransfer*BridgeConfig`, `buildParking*Bridge*`, `buildMedIns*BridgeConfig`, `buildH5CouponUrl`.
+- **Client Bridge Helpers**: `buildJsapiBridgeConfig`, `buildMiniProgramBridgeConfig`, `buildAppBridgeConfig` (raw `prepayId` RSA sign), `buildPayScore*BridgeConfig` (official HMAC-SHA256 with APIv2 key), `buildMerchantTransfer*BridgeConfig`, `buildParking*Bridge*`, `buildMedIns*BridgeConfig` (`wx.requestMedicalInsurancePay`), `buildH5CouponUrl`.
 
 ### 3. Webhook Callback Verification & Decryption (`CallbackHandler`)
 
@@ -89,7 +89,7 @@ Typed callback methods on `CallbackHandler`:
 
 ### 5. Sensitive Field Cryptography & Exceptions
 
-- Sensitive fields (RSA-OAEP): `registerSensitiveFields`, `encryptSensitiveFields`, `decryptSensitiveFields`, `encryptSensitiveFieldsInArray`, `decryptSensitiveFieldsInArray`, `oaepEncrypt`, `oaepDecrypt`
+- Sensitive fields (RSA-OAEP, supports nested `payer.name` and wildcard `receivers[].name`): `registerSensitiveFields`, `encryptSensitiveFields`, `decryptSensitiveFields`, `encryptSensitiveFieldsInArray`, `decryptSensitiveFieldsInArray`, `oaepEncrypt`, `oaepDecrypt`
 - PEM utilities: `loadCertificate`, `loadCertificateFromPath`, `loadPrivateKey`, `loadPublicKey`, `getCertificateSerialNumber`, `isCertificateExpired`, `isCertificateValid`
 - Exceptions: `WxPayError`, `ServiceException`, `ValidationException`, `HttpException`, `DecryptionException`, `MalformedMessageException`
 
@@ -97,6 +97,6 @@ Typed callback methods on `CallbackHandler`:
 
 1. **Amounts are always integer CNY cents (分)**: `amount: { total: 100 }` means `1.00 CNY`, never float yuan.
 2. **Webhook verification requires raw body**: Never pass `JSON.stringify(req.body)` after a JSON body parser; mount raw body middleware (`express.raw({ type: 'application/json' })`).
-3. **Never disable response verification in production**: Keep `enableResponseVerification: true` (default) and configure `wxpayPublicKeyId` + `wxpayPublicKey` or call `new CertificateService(client).downloadAndUpdate()`.
+3. **Never disable response verification in production**: Keep `enableResponseVerification: true` (default Fail-Closed; rejects missing `Wechatpay-*` headers and `WECHATPAY/SIGNTEST/` probes) and configure `wxpayPublicKeyId` + `wxpayPublicKey` or call `new CertificateService(client).downloadAndUpdate()`.
 4. **Never hardcode secrets**: Load `mchid`, `apiV3Key`, `serialNo`, and `privateKey` from environment variables or a secret manager.
 5. **Enforce idempotency**: Deduplicate webhook processing by `out_trade_no` / `out_refund_no` and verify `amount.total` against local order records.

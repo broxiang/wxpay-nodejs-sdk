@@ -25,8 +25,8 @@
 
 - **零第三方运行时依赖**：完全基于 Node.js `>= 18` 原生 `fetch`、`node:crypto`、`node:fs`、`node:zlib` 实现，无冗余依赖，供应链风险最小化。
 - **42 个强类型业务 Service**：完整覆盖直连支付、服务商支付、合单支付、退款、分账、电商收付通、商家转账/批量转账、微信支付分、智慧停车、代金券/商家券、账单下载、媒体上传、消费者投诉与安全服务。
-- **双模式与组合验签**：同时支持 **微信支付公钥模式**（官方推荐）、**平台证书模式**（AES-256-GCM 自动解密 + 定时刷新），以及证书切公钥过渡期间的 **组合验签模式**。
-- **生产级稳定性与安全**：内置主备域名跨城容灾（`api.mch.weixin.qq.com` -> `api2.mch.weixin.qq.com`）、请求超时控制、可注入 `customFetch`、RSA-OAEP 敏感字段加解密及分级异常体系。
+- **Fail-Closed 验签与凭据零泄露**：默认强制开启 Fail-Closed 应答验签（缺失 `Wechatpay-*` 头或收到 `WECHATPAY/SIGNTEST/` 探测流量直接拒绝）；支持 **微信支付公钥模式**、**平台证书模式**（原生兼容官方 snake_case 响应）及严格路由的 **组合验签模式**；`privateKey` / `apiV3Key` 采用 ES 私有字段存储并实现 `toJSON()` / `util.inspect` 脱敏。
+- **生产级稳定性与安全**：主备域名跨城容灾仅对幂等请求（`GET`/`HEAD`/`OPTIONS`）生效，杜绝重复下单/扣款；原生支持 HTTP 204、全量路径参数编码、RSA-OAEP 嵌套/数组敏感字段加解密及分级异常体系。
 - **ESM + CJS 双格式与高测试覆盖**：通过 `tsup` 输出完整 `.d.ts` / `.d.mts` 类型声明，配置 >= 90% v8 覆盖率门禁、API Surface 契约快照测试与 `fast-check` 属性测试。
 - **AI / Coding Agent 友好**：内置 [`llms.txt`](./llms.txt) 与零依赖的 [xAI Grok Function Calling 示例](./examples/grok-payment-agent.mts)，帮助 AI 编程助手或 Agent 安全接入微信支付。
 
@@ -110,8 +110,8 @@ await certService.downloadAndUpdate();
 // 或开启每小时自动刷新
 const stopAutoUpdate = client.certificates.startAutoUpdate(
   async () => {
-    const certs = await certService.downloadCertificates();
-    return new Map(certs.map((cert) => [cert.serialNo, cert.certificate]));
+    const { data: certs } = await certService.downloadCertificates();
+    return new Map(certs.map((cert) => [cert.serialNo, cert.certificatePem]));
   },
   { intervalMs: 60 * 60 * 1000 },
 );
@@ -141,16 +141,16 @@ try {
 
 所有方法与参数命名均与 [微信支付 API V3 官方文档](https://pay.weixin.qq.com/doc/v3/merchant/4012062524) 一一对应。
 
-| 分类                            | 导出的 Service                                                                                                                                                                           | 核心能力                                                                                            |
-| :------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------- |
-| **直连基础支付与退款（5）**     | `JsapiService`、`AppService`、`H5Service`、`NativeService`、`RefundService`                                                                                                              | JSAPI / 小程序、APP、H5、Native 扫码下单、查单、关单、退款与异常退款                                |
-| **合单支付（5）**               | `CombineService`、`CombineMiniProgramService`、`CombineH5Service`、`CombineAppService`、`CombineNativeService`                                                                           | 多子单合单下单、查单与关单（覆盖 JSAPI / 小程序 / H5 / APP / Native）                               |
-| **服务商支付（4）**             | `PartnerJsapiService`、`PartnerAppService`、`PartnerH5Service`、`PartnerNativeService`                                                                                                   | 服务商模式（`sp_appid` / `sp_mchid` / `sub_mchid`）下单、查单、关单与调起签名                       |
-| **商家转账与批量转账（4）**     | `MerchantTransferService`、`TransferBatchService`、`PartnerTransferService`、`PartnerTransferBatchService`                                                                               | 商家转账、用户授权、电子回单与直连/服务商批量转账                                                   |
-| **分账与电商收付通（5）**       | `ProfitSharingService`、`BrandProfitSharingService`、`EcommerceProfitSharingService`、`EcommerceRefundService`、`EcommerceSubsidyService`                                                | 普通/品牌/电商分账、分账接收方管理、解冻、分账回退、电商退款与补差                                  |
-| **营销与运营工具（8）**         | `CouponService`、`MerchantExclusiveCouponService`、`PayGiftActivityService`、`PartnershipService`、`GoldPlanService`、`RetailStoreService`、`BusinessCircleService`、`SmartGuideService` | 代金券、商家券、支付有礼、委托营销、点金计划、零售小店、智慧商圈、智慧导购                          |
-| **行业与信用场景（6）**         | `PayScoreService`、`ParkingService`、`ScanAndRideService`、`MedInsService`、`PayrollCardService`、`LoveFeastService`                                                                     | 微信支付分、智慧停车、先享后付/扫码乘车、医保自费/统筹、微工卡、爱心餐                              |
-| **账单、媒体、投诉与基础（5）** | `BillService`、`MediaService`、`ComplaintService`、`SecurityService`、`CertificateService`                                                                                               | 交易/资金/分账账单申请下载（自动 GZIP 解压 + SHA-1 校验）、图片上传、消费者投诉、安全测试与平台证书 |
+| 分类                            | 导出的 Service                                                                                                                                                                           | 核心能力                                                                                                           |
+| :------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------- |
+| **直连基础支付与退款（5）**     | `JsapiService`、`AppService`、`H5Service`、`NativeService`、`RefundService`                                                                                                              | JSAPI / 小程序、APP、H5、Native 扫码下单、查单、关单、退款与异常退款                                               |
+| **合单支付（5）**               | `CombineService`、`CombineMiniProgramService`、`CombineH5Service`、`CombineAppService`、`CombineNativeService`                                                                           | 多子单合单下单、查单与关单（覆盖 JSAPI / 小程序 / H5 / APP / Native）                                              |
+| **服务商支付（4）**             | `PartnerJsapiService`、`PartnerAppService`、`PartnerH5Service`、`PartnerNativeService`                                                                                                   | 服务商模式（`sp_appid` / `sp_mchid` / `sub_mchid`）下单、查单、关单与调起签名                                      |
+| **商家转账与批量转账（4）**     | `MerchantTransferService`、`TransferBatchService`、`PartnerTransferService`、`PartnerTransferBatchService`                                                                               | 商家转账、用户授权、电子回单与直连/服务商批量转账                                                                  |
+| **分账与电商收付通（5）**       | `ProfitSharingService`、`BrandProfitSharingService`、`EcommerceProfitSharingService`、`EcommerceRefundService`、`EcommerceSubsidyService`                                                | 普通/品牌/电商分账、分账接收方管理、解冻、分账回退、电商退款与补差                                                 |
+| **营销与运营工具（8）**         | `CouponService`、`MerchantExclusiveCouponService`、`PayGiftActivityService`、`PartnershipService`、`GoldPlanService`、`RetailStoreService`、`BusinessCircleService`、`SmartGuideService` | 代金券、商家券、支付有礼、委托营销、点金计划、零售小店、智慧商圈、智慧导购                                         |
+| **行业与信用场景（6）**         | `PayScoreService`、`ParkingService`、`ScanAndRideService`、`MedInsService`、`PayrollCardService`、`LoveFeastService`                                                                     | 微信支付分、智慧停车、智慧交通 ETC 授权代扣、医保自费/统筹混合支付、微工卡、爱心餐                                 |
+| **账单、媒体、投诉与基础（5）** | `BillService`、`MediaService`、`ComplaintService`、`SecurityService`、`CertificateService`                                                                                               | 交易/资金/分账账单申请下载（先校验原始 SHA-1 再 GZIP 解压）、商户/营销图片上传、消费者投诉 2.0、安全测试与平台证书 |
 
 ### 配套导出能力
 
