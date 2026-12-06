@@ -1,0 +1,102 @@
+# wxpay-nodejs-sdk
+
+> Zero-dependency, strictly-typed WeChat Pay API v3 SDK for Node.js (>= 18.0.0), supporting dual ESM & CommonJS outputs, 42 API v3 services, dual-mode & hybrid signature verification, automatic cross-region failover, RSA-OAEP sensitive-field encryption, and typed webhook callback decryption.
+
+## Package Info
+
+- npm package: `wxpay-nodejs-sdk`
+- Repository: https://github.com/broxiang/wxpay-nodejs-sdk
+- Runtime requirements: Node.js `>= 18.0.0` (zero runtime dependencies; uses native `fetch`, `node:crypto`, `node:fs`, `node:os`, `node:zlib`)
+- Module formats: ESM (`import`) and CommonJS (`require`), with full TypeScript declarations
+
+## Documentation Links
+
+- [README (English)](https://github.com/broxiang/wxpay-nodejs-sdk/blob/main/README.md): Overview, installation, quick start, and full service matrix.
+- [README (简体中文)](https://github.com/broxiang/wxpay-nodejs-sdk/blob/main/README.zh-CN.md): Chinese documentation and quick start.
+- [Quick Start](https://github.com/broxiang/wxpay-nodejs-sdk/blob/main/docs/quickstart.md): Client initialization with WeChat Pay Public Key and Platform Certificate modes.
+- [Express Example](https://github.com/broxiang/wxpay-nodejs-sdk/blob/main/docs/example.md): End-to-end Express server with order creation, bridge signing, and webhook verification.
+- [Webhook Callbacks](https://github.com/broxiang/wxpay-nodejs-sdk/blob/main/docs/callback.md): Signature verification and AES-256-GCM decryption for callbacks.
+- [Grok Agent Example](https://github.com/broxiang/wxpay-nodejs-sdk/blob/main/examples/grok-payment-agent.mts): xAI Grok API Function Calling integration with safety guardrails and `--mock` mode.
+- [Security Policy](https://github.com/broxiang/wxpay-nodejs-sdk/blob/main/SECURITY.md): Vulnerability reporting and production cryptographic guidance.
+
+## Core Usage Patterns for AI Coding Agents
+
+### 1. Client Initialization (`WxPayClient`)
+
+```ts
+import fs from 'node:fs';
+import { WxPayClient } from 'wxpay-nodejs-sdk';
+
+const privateKey = fs.readFileSync(process.env.WXPAY_PRIVATE_KEY_PATH!, 'utf-8');
+
+const client = new WxPayClient({
+  mchid: process.env.WXPAY_MCHID!,
+  apiV3Key: process.env.WXPAY_API_V3_KEY!,
+  serialNo: process.env.WXPAY_SERIAL_NO!,
+  privateKey, // PEM string, Buffer, or file path
+  // Recommended: WeChat Pay Public Key mode
+  wxpayPublicKeyId: process.env.WXPAY_PUBLIC_KEY_ID,
+  wxpayPublicKey: process.env.WXPAY_PUBLIC_KEY_PATH, // PEM string, Buffer, or file path
+  // Optional
+  platformCertificates: undefined,
+  timeout: 30000,
+  sandbox: false,
+  enableResponseVerification: true,
+  customFetch: undefined,
+});
+```
+
+### 2. Creating Orders & Client Payment Bridge Parameters
+
+- **JSAPI / Mini Program**: `new JsapiService(client).createOrder(req)` or `prepayWithRequestPayment(req, privateKey)`
+- **App**: `new AppService(client).createOrder(req)` or `prepayWithRequestPayment(req, privateKey)`
+- **H5**: `new H5Service(client).createOrder(req)` (returns `data.h5_url`)
+- **Native QR**: `new NativeService(client).createOrder(req)` (returns `data.code_url`)
+- **Order Query / Close / Refund**: Inherited from `BasePaymentService` (`queryOrderByOutTradeNo`, `queryOrderByTransactionId`, `queryOrderById`, `closeOrder`, `createRefund`, `queryRefund`, `applyAbnormalRefund`) or dedicated `RefundService` (`create`, `queryByOutRefundNo`, `applyAbnormalRefund`).
+- **Client Bridge Helpers**: `buildJsapiBridgeConfig`, `buildMiniProgramBridgeConfig`, `buildAppBridgeConfig`, `buildPayScore*BridgeConfig`, `buildMerchantTransfer*BridgeConfig`, `buildParking*Bridge*`, `buildMedIns*BridgeConfig`, `buildH5CouponUrl`.
+
+### 3. Webhook Callback Verification & Decryption (`CallbackHandler`)
+
+```ts
+import { CallbackHandler } from 'wxpay-nodejs-sdk';
+
+const handler = new CallbackHandler(process.env.WXPAY_API_V3_KEY!, client.certificates);
+// IMPORTANT: rawBody MUST be the unmodified UTF-8 HTTP request body string
+const event = handler.processTransactionCallback(headers, rawBody);
+```
+
+Typed callback methods on `CallbackHandler`:
+- `process<T>(headers, rawBody)`
+- `processTransactionCallback`, `processCombineTransactionCallback`, `processRefundCallback`
+- `processProfitSharingCallback`
+- `processPayScoreUserConfirmCallback`, `processPayScoreUserPaidCallback`, `processPayScoreRefundCallback`
+- `processParkingEntryStatusCallback`, `processParkingTransactionCallback`, `processParkingRefundCallback`
+- `processMerchantTransferCallback`, `processMerchantTransferAuthorizationCallback`
+- `processCouponUseCallback`, `processComplaintCallback`
+- `processMedInsSuccessCallback`, `processMedInsRefundCallback`
+- `processBusinessCircleAuthorizeCallback`, `processBusinessCircleTransactionCallback`, `processBusinessCircleRefundCallback`
+
+### 4. Exported Business Services (42 Services)
+
+- **Core Direct Payments & Refunds**: `JsapiService`, `AppService`, `H5Service`, `NativeService`, `RefundService`
+- **Combine Payments**: `CombineService`, `CombineMiniProgramService`, `CombineH5Service`, `CombineAppService`, `CombineNativeService`
+- **Service Provider (Partner)**: `PartnerJsapiService`, `PartnerAppService`, `PartnerH5Service`, `PartnerNativeService`
+- **Transfers**: `MerchantTransferService`, `TransferBatchService`, `PartnerTransferService`, `PartnerTransferBatchService`
+- **Profit Sharing & E-Commerce**: `ProfitSharingService`, `BrandProfitSharingService`, `EcommerceProfitSharingService`, `EcommerceRefundService`, `EcommerceSubsidyService`
+- **Marketing & Operations**: `CouponService`, `MerchantExclusiveCouponService`, `PayGiftActivityService`, `PartnershipService`, `GoldPlanService`, `RetailStoreService`, `BusinessCircleService`, `SmartGuideService`
+- **Industry & Credit**: `PayScoreService`, `ParkingService`, `ScanAndRideService`, `MedInsService`, `PayrollCardService`, `LoveFeastService`
+- **Bills, Media, Complaints, Security & Certificates**: `BillService`, `MediaService`, `ComplaintService`, `SecurityService`, `CertificateService`
+
+### 5. Sensitive Field Cryptography & Exceptions
+
+- Sensitive fields (RSA-OAEP): `registerSensitiveFields`, `encryptSensitiveFields`, `decryptSensitiveFields`, `encryptSensitiveFieldsInArray`, `decryptSensitiveFieldsInArray`, `oaepEncrypt`, `oaepDecrypt`
+- PEM utilities: `loadCertificate`, `loadCertificateFromPath`, `loadPrivateKey`, `loadPublicKey`, `getCertificateSerialNumber`, `isCertificateExpired`, `isCertificateValid`
+- Exceptions: `WxPayError`, `ServiceException`, `ValidationException`, `HttpException`, `DecryptionException`, `MalformedMessageException`
+
+## Critical Guardrails (Avoid Common Mistakes)
+
+1. **Amounts are always integer CNY cents (分)**: `amount: { total: 100 }` means `1.00 CNY`, never float yuan.
+2. **Webhook verification requires raw body**: Never pass `JSON.stringify(req.body)` after a JSON body parser; mount raw body middleware (`express.raw({ type: 'application/json' })`).
+3. **Never disable response verification in production**: Keep `enableResponseVerification: true` (default) and configure `wxpayPublicKeyId` + `wxpayPublicKey` or call `new CertificateService(client).downloadAndUpdate()`.
+4. **Never hardcode secrets**: Load `mchid`, `apiV3Key`, `serialNo`, and `privateKey` from environment variables or a secret manager.
+5. **Enforce idempotency**: Deduplicate webhook processing by `out_trade_no` / `out_refund_no` and verify `amount.total` against local order records.

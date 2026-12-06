@@ -1,103 +1,205 @@
 # wxpay-nodejs-sdk
 
-[![Coverage](https://img.shields.io/badge/coverage-98%25-brightgreen)](https://github.com/broxiang/wxpay-nodejs-sdk)
-[![TypeScript](https://img.shields.io/badge/TypeScript-strict-blue)](https://www.typescriptlang.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18.0.0-brightgreen)](https://nodejs.org/)
+<p align="center">
+  <strong>Zero-dependency, strictly-typed WeChat Pay API v3 SDK for Node.js</strong>
+</p>
 
-微信支付 API V3 Node.js SDK，基于 TypeScript，提供类型安全的支付接口封装。
+<p align="center">
+  <a href="https://github.com/broxiang/wxpay-nodejs-sdk/actions/workflows/ci.yml"><img src="https://github.com/broxiang/wxpay-nodejs-sdk/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://www.npmjs.com/package/wxpay-nodejs-sdk"><img src="https://img.shields.io/npm/v/wxpay-nodejs-sdk.svg" alt="npm version" /></a>
+  <a href="https://www.npmjs.com/package/wxpay-nodejs-sdk"><img src="https://img.shields.io/npm/dt/wxpay-nodejs-sdk.svg" alt="npm total downloads" /></a>
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/node/v/wxpay-nodejs-sdk.svg" alt="Node.js version" /></a>
+  <img src="https://img.shields.io/badge/dependencies-0-brightgreen" alt="Zero dependencies" />
+  <a href="./LICENSE"><img src="https://img.shields.io/github/license/broxiang/wxpay-nodejs-sdk.svg" alt="MIT License" /></a>
+</p>
 
-> **免责声明：本项目为社区开源项目，非微信支付官方 SDK。使用前请阅读 [微信支付官方文档](https://pay.weixin.qq.com/doc/v3/merchant/4012062524)。**
+<p align="center">
+  <strong>English</strong> | <a href="./README.zh-CN.md">简体中文</a> | <a href="./llms.txt">llms.txt (AI Agents)</a>
+</p>
 
-## 安装
+> **Disclaimer**: `wxpay-nodejs-sdk` is an independent, community-maintained open-source SDK and is **not** affiliated with or endorsed by WeChat Pay / Tencent. Please review the [Official WeChat Pay API v3 Documentation](https://pay.weixin.qq.com/doc/v3/merchant/4012062524) before deploying to production.
+
+---
+
+## Why `wxpay-nodejs-sdk`?
+
+- **Zero Runtime Dependencies**: Built purely on native Node.js `>= 18` APIs (`fetch`, `node:crypto`, `node:fs`, `node:zlib`) — no `axios`, no heavy polyfills, minimal supply-chain surface.
+- **42 Strongly-Typed API v3 Services**: Covers Direct Merchant Payments, Service Provider (Partner) Payments, Combine Payments, Refunds, Profit Sharing, E-Commerce Platform, Merchant & Batch Transfers, Pay Score, Parking, Coupons, Bills, Media Upload, Complaints, and more.
+- **Dual-Mode & Hybrid Signature Verification**: Supports **WeChat Pay Public Key mode** (recommended), **Platform Certificate mode** (with AES-256-GCM decryption and scheduled auto-refresh), and **Hybrid mode** for zero-downtime certificate-to-public-key migration.
+- **Built-In Production Resilience**: Automatic cross-region endpoint failover (`api.mch.weixin.qq.com` -> `api2.mch.weixin.qq.com`), configurable request timeouts, injectable `customFetch`, RSA-OAEP sensitive-field encryption, and structured exception classes.
+- **Dual ESM & CommonJS + Strict TypeScript**: Ships full `.d.ts` / `.d.mts` declarations, enforced 90%+ v8 coverage thresholds, API surface snapshot guards, and `fast-check` property-based tests.
+- **AI & Coding Agent Ready**: Includes [`llms.txt`](./llms.txt) and a zero-dependency [xAI Grok Function Calling example](./examples/grok-payment-agent.mts) for building agentic payment workflows safely.
+
+---
+
+## Installation
 
 ```bash
 npm install wxpay-nodejs-sdk
 ```
 
-要求 Node.js >= 18.0.0。
+Requires **Node.js `>= 18.0.0`**. Both ESM (`import`) and CommonJS (`require`) are supported out of the box.
 
-## 快速开始
+---
 
-```typescript
-import { WxPayClient, JsapiService, buildJsapiBridgeConfig } from 'wxpay-nodejs-sdk';
+## Quick Start
+
+### 1. Initialize Client & Create a JSAPI / Mini Program Order
+
+```ts
 import fs from 'node:fs';
+import { WxPayClient, JsapiService, buildJsapiBridgeConfig } from 'wxpay-nodejs-sdk';
+
+const privateKey = fs.readFileSync(process.env.WXPAY_PRIVATE_KEY_PATH!, 'utf-8');
 
 const client = new WxPayClient({
-  mchid: '1900000100',
-  apiV3Key: 'your-api-v3-key',
-  serialNo: 'your-certificate-serial-number',
-  privateKey: fs.readFileSync('/path/to/apiclient_key.pem'),
+  mchid: process.env.WXPAY_MCHID!,
+  apiV3Key: process.env.WXPAY_API_V3_KEY!,
+  serialNo: process.env.WXPAY_SERIAL_NO!,
+  privateKey,
+  // Recommended: WeChat Pay Public Key mode
+  wxpayPublicKeyId: process.env.WXPAY_PUBLIC_KEY_ID,
+  wxpayPublicKey: process.env.WXPAY_PUBLIC_KEY_PATH,
 });
 
 const jsapi = new JsapiService(client);
 
-// 下单
+// Create a prepay order
 const { data } = await jsapi.createOrder({
-  appid: 'wx1234567890abcdef',
-  mchid: '1900000100',
-  description: '商品描述',
-  out_trade_no: '订单号',
-  amount: { total: 100 },
-  payer: { openid: '用户openid' },
-  notify_url: 'https://example.com/callback',
+  appid: process.env.WXPAY_APPID!,
+  mchid: process.env.WXPAY_MCHID!,
+  description: 'Pro Plan Subscription',
+  out_trade_no: `ORDER_${Date.now()}`,
+  amount: { total: 100 }, // in CNY cents (100 = 1.00 CNY)
+  payer: { openid: '<user-openid>' },
+  notify_url: 'https://api.example.com/wxpay/notify',
 });
 
-// 生成前端调起支付参数
-const config = buildJsapiBridgeConfig('wx1234567890abcdef', data.prepay_id, privateKey);
+// Generate signed parameters for WeixinJSBridge / wx.requestPayment
+const bridgeConfig = buildJsapiBridgeConfig(process.env.WXPAY_APPID!, data.prepay_id, privateKey);
+console.log(bridgeConfig);
 ```
 
-## 回调通知
+> Tip: You can also use `jsapi.prepayWithRequestPayment(request, privateKey)` to create the order and generate the signed client bridge parameters in one call.
 
-```typescript
+### 2. Verify & Decrypt Webhook Callbacks
+
+Always pass the **unmodified raw UTF-8 HTTP request body** (for Express, mount `express.raw({ type: 'application/json' })` on the webhook route):
+
+```ts
 import { CallbackHandler } from 'wxpay-nodejs-sdk';
 
-const handler = new CallbackHandler(apiV3Key, wxpay.certificates);
+const handler = new CallbackHandler(process.env.WXPAY_API_V3_KEY!, client.certificates);
+
 const callback = handler.processTransactionCallback(headers, rawBody);
 console.log(callback.data.out_trade_no, callback.data.trade_state);
 ```
 
-## 支持的 API
+### 3. Platform Certificate Auto-Refresh (Optional)
 
-| Service                                                                                                            | 说明                    |
-| ------------------------------------------------------------------------------------------------------------------ | ----------------------- |
-| `JsapiService`                                                                                                     | JSAPI 支付 / 小程序支付 |
-| `AppService`                                                                                                       | APP 支付                |
-| `H5Service`                                                                                                        | H5 支付                 |
-| `NativeService`                                                                                                    | Native 支付             |
-| `CombineService` / `CombineH5Service` / `CombineAppService` / `CombineNativeService` / `CombineMiniProgramService` | 合单支付                |
-| `ProfitSharingService`                                                                                             | 分账                    |
-| `PayScoreService`                                                                                                  | 微信支付分              |
-| `ParkingService`                                                                                                   | 停车服务                |
-| `BillService`                                                                                                      | 账单下载                |
-| `MerchantTransferService`                                                                                          | 商家转账                |
-| `CouponService`                                                                                                    | 代金券                  |
-| `ComplaintService`                                                                                                 | 消费者投诉              |
-| `PartnershipService`                                                                                               | 委托营销                |
-| `SmartGuideService`                                                                                                | 智慧导购                |
-| `BusinessCircleService`                                                                                            | 商圈服务                |
-| `PayGiftActivityService`                                                                                           | 支付有礼                |
-| `MedInsService`                                                                                                    | 医保服务                |
-| `MediaService`                                                                                                     | 文件上传                |
-| `SecurityService`                                                                                                  | 安全服务                |
-| `CallbackHandler`                                                                                                  | 回调通知验签与解密      |
+If you use Platform Certificates (or Hybrid mode during migration to WeChat Pay Public Key):
 
-> 各 Service 的方法和参数请参考 [微信支付官方文档](https://pay.weixin.qq.com/doc/v3/merchant/4012062524)，本 SDK 的方法名与官方 API 路径一一对应。
+```ts
+import { CertificateService } from 'wxpay-nodejs-sdk';
 
-## 文档
+const certService = new CertificateService(client);
 
-- [快速入门](docs/quickstart.md)
-- [使用示例](docs/example.md)
-- [回调通知](docs/callback.md)
-- **[微信支付官方文档](https://pay.weixin.qq.com/doc/v3/merchant/4012062524)**
+// Download and cache immediately
+await certService.downloadAndUpdate();
 
-## 免责声明
+// Or schedule automatic hourly refresh
+const stopAutoUpdate = client.certificates.startAutoUpdate(
+  async () => {
+    const certs = await certService.downloadCertificates();
+    return new Map(certs.map((cert) => [cert.serialNo, cert.certificate]));
+  },
+  { intervalMs: 60 * 60 * 1000 },
+);
+```
 
-1. 本项目为**社区开源项目**，由开发者个人维护，**非微信支付官方 SDK**。
-2. 本项目仅提供对微信支付 API 的封装，不保证接口的完整性、准确性和时效性。
-3. 使用本 SDK 前，请务必阅读并遵守[微信支付官方文档](https://pay.weixin.qq.com/doc/v3/merchant/4012062524)中的规则和要求。
-4. 因使用本 SDK 产生的任何损失，本项目及作者不承担任何责任。
-5. 在生产环境使用前，请务必进行充分的测试验证。
+### 4. Structured Error Handling
 
-## 许可证
+```ts
+import { WxPayError, ServiceException, ValidationException } from 'wxpay-nodejs-sdk';
 
-MIT
+try {
+  await jsapi.queryOrderByOutTradeNo('ORDER_123456');
+} catch (error) {
+  if (error instanceof ServiceException) {
+    console.error('WeChat Pay API error:', error.status, error.code, error.message);
+  } else if (error instanceof ValidationException) {
+    console.error('Signature verification failed:', error.message);
+  } else if (error instanceof WxPayError) {
+    console.error('SDK error:', error.code, error.message);
+  }
+}
+```
+
+---
+
+## Supported API Services (42 Services)
+
+Every service maps directly to the [Official WeChat Pay API v3 specification](https://pay.weixin.qq.com/doc/v3/merchant/4012062524).
+
+| Category                            | Exported Services                                                                                                                                                                        | Capabilities                                                                                                                        |
+| :---------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
+| **Core Payments & Refunds (5)**     | `JsapiService`, `AppService`, `H5Service`, `NativeService`, `RefundService`                                                                                                              | JSAPI / Mini Program, App, H5, Native QR orders, order query/close, refunds & abnormal refunds                                      |
+| **Combine Payments (5)**            | `CombineService`, `CombineMiniProgramService`, `CombineH5Service`, `CombineAppService`, `CombineNativeService`                                                                           | Multi-sub-order combine checkout across JSAPI, Mini Program, H5, App, and Native                                                    |
+| **Service Provider / Partner (4)**  | `PartnerJsapiService`, `PartnerAppService`, `PartnerH5Service`, `PartnerNativeService`                                                                                                   | Partner-mode orders (`sp_appid` / `sp_mchid` / `sub_mchid`), query, close, and bridge signing                                       |
+| **Transfers (4)**                   | `MerchantTransferService`, `TransferBatchService`, `PartnerTransferService`, `PartnerTransferBatchService`                                                                               | Merchant transfers, authorization, electronic receipts, and batch transfers (direct & partner)                                      |
+| **Profit Sharing & E-Commerce (5)** | `ProfitSharingService`, `BrandProfitSharingService`, `EcommerceProfitSharingService`, `EcommerceRefundService`, `EcommerceSubsidyService`                                                | Merchant/brand/e-commerce profit sharing, receivers, unfreeze, return orders, e-commerce refunds & subsidies                        |
+| **Marketing & Operations (8)**      | `CouponService`, `MerchantExclusiveCouponService`, `PayGiftActivityService`, `PartnershipService`, `GoldPlanService`, `RetailStoreService`, `BusinessCircleService`, `SmartGuideService` | Favor coupons, merchant exclusive coupons, pay-gift campaigns, partnerships, Gold Plan, retail store, business circles, smart guide |
+| **Industry & Credit (6)**           | `PayScoreService`, `ParkingService`, `ScanAndRideService`, `MedInsService`, `PayrollCardService`, `LoveFeastService`                                                                     | WeChat Pay Score, smart parking, scan-and-ride transit, medical insurance, payroll card, Love Feast                                 |
+| **Platform & Utilities (5)**        | `BillService`, `MediaService`, `ComplaintService`, `SecurityService`, `CertificateService`                                                                                               | Trade/fund-flow/profit-sharing bills (auto gunzip + SHA-1 verify), media upload, complaints, echo test, platform certificates       |
+
+### Additional Exports
+
+- **Core**: `WxPayClient`, `CertificateManager`, `CallbackHandler` (21 typed callback processors covering transactions, combine orders, refunds, profit sharing, Pay Score, parking, transfers, coupons, complaints, medical insurance, and business circles).
+- **Client Payment Bridges (23 helpers)**: `buildJsapiBridgeConfig`, `buildMiniProgramBridgeConfig`, `buildAppBridgeConfig`, `buildPayScore*BridgeConfig`, `buildMerchantTransfer*BridgeConfig`, `buildParking*Bridge*`, `buildMedIns*BridgeConfig`, `buildH5CouponUrl`, and raw sign helpers (`generatePaySign`, `generateAppPaySign`, `generatePayScorePaySign`, `generateNonceStr`).
+- **Cryptography & PEM Utilities**: `sign`, `verifySignature`, `buildSignString`, `buildAuthorization`, `oaepEncrypt`, `oaepDecrypt`, `registerSensitiveFields`, `encryptSensitiveFields`, `decryptSensitiveFields`, `loadCertificate`, `loadPrivateKey`, `loadPublicKey`, `getCertificateSerialNumber`, `isCertificateValid`.
+- **Exception Hierarchy**: `WxPayError`, `ServiceException`, `ValidationException`, `HttpException`, `DecryptionException`, `MalformedMessageException`.
+
+---
+
+## AI / Coding Agent Integration
+
+- **[`llms.txt`](./llms.txt)**: Compact, hallucination-free SDK reference formatted for AI coding agents (Grok Build, Claude, Cursor, etc.).
+- **[Grok Function Calling Example](./examples/grok-payment-agent.mts)**: End-to-end TypeScript example demonstrating how to connect xAI's **Grok API** (`https://api.x.ai/v1/chat/completions`) to `wxpay-nodejs-sdk` via structured tool calling with safety guardrails and a local `--mock` mode. See [`examples/README.md`](./examples/README.md).
+
+---
+
+## Documentation
+
+- [Quick Start Guide](./docs/quickstart.md)
+- [Express End-to-End Example](./docs/example.md)
+- [Webhook Callback Verification Guide](./docs/callback.md)
+- [AI Agent Examples](./examples/README.md)
+- [Changelog](./CHANGELOG.md)
+- [Contributing Guide](./CONTRIBUTING.md)
+- [Security Policy](./SECURITY.md)
+
+---
+
+## Development
+
+```bash
+npm ci
+npm run typecheck      # Strict TypeScript check
+npm run lint           # ESLint (zero warnings)
+npm run format:check   # Prettier check
+npm run test:coverage  # Vitest + v8 coverage (>= 90% lines/functions/branches)
+npm run build          # tsup dual ESM + CJS + DTS build
+```
+
+---
+
+## Disclaimer
+
+1. This is a **community open-source project** maintained independently and is **not an official WeChat Pay SDK**.
+2. This SDK wraps WeChat Pay API v3 HTTP interfaces and cryptographic specifications; it does not guarantee completeness or real-time alignment with all WeChat Pay policy changes.
+3. Always consult the [Official WeChat Pay API v3 Documentation](https://pay.weixin.qq.com/doc/v3/merchant/4012062524) and thoroughly test in staging before production deployment.
+4. The authors and contributors assume no liability for financial or operational losses resulting from the use of this SDK.
+
+## License
+
+[MIT](./LICENSE)
