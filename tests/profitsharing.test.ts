@@ -349,10 +349,7 @@ describe('ProfitSharingService - Type Definitions', () => {
 
   describe('ProfitSharingReceiverType', () => {
     it('should only allow valid receiver types', () => {
-      const validTypes: Array<'MERCHANT_ID' | 'PERSONAL_OPENID'> = [
-        'MERCHANT_ID',
-        'PERSONAL_OPENID',
-      ];
+      const validTypes: ('MERCHANT_ID' | 'PERSONAL_OPENID')[] = ['MERCHANT_ID', 'PERSONAL_OPENID'];
       expect(validTypes).toContain('MERCHANT_ID');
       expect(validTypes).toContain('PERSONAL_OPENID');
     });

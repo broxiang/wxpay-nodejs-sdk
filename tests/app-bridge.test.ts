@@ -3,7 +3,6 @@ import crypto from 'node:crypto';
 import {
   generateAppPaySign,
   generatePaySign,
-  generateNonceStr,
   buildAppBridgeConfig,
 } from '../src/services/bridge.js';
 

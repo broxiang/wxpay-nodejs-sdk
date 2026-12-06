@@ -110,12 +110,18 @@ describe('Snapshot: nonce 生成格式', () => {
 // ========== 请求头格式快照 ==========
 
 describe('Snapshot: HTTP 请求头结构', () => {
+  const userAgentMatcher = expect.stringMatching(
+    /^wxpay-nodejs-sdk\/\d+\.\d+\.\d+(?:-[\w.]+)? \([^)]+\) Node\.js\/v\d+\.\d+\.\d+$/,
+  );
+
   it('标准 JSON 请求头', () => {
     const headers = createRequestHeaders({
       authorization: 'WECHATPAY2-SHA256-RSA2048 mchid="1900000100",nonce_str="abc123"',
     });
 
-    expect(headers).toMatchSnapshot();
+    expect(headers).toMatchSnapshot({
+      'User-Agent': userAgentMatcher,
+    });
   });
 
   it('带额外头部的请求头', () => {
@@ -127,7 +133,9 @@ describe('Snapshot: HTTP 请求头结构', () => {
       },
     });
 
-    expect(headers).toMatchSnapshot();
+    expect(headers).toMatchSnapshot({
+      'User-Agent': userAgentMatcher,
+    });
   });
 
   it('multipart/form-data 请求头', () => {
@@ -136,7 +144,9 @@ describe('Snapshot: HTTP 请求头结构', () => {
       contentType: 'multipart/form-data',
     });
 
-    expect(headers).toMatchSnapshot();
+    expect(headers).toMatchSnapshot({
+      'User-Agent': userAgentMatcher,
+    });
   });
 });
 

@@ -4413,11 +4413,7 @@ export interface SyncBusinessCircleParkingStatusRequest {
 
 /** 活动状态 */
 export type PayGiftActivityState =
-  | 'ACTIVITY_STATE_UNKNOWN'
-  | 'NOT_START'
-  | 'RUNNING'
-  | 'PAUSED'
-  | 'OVER';
+  'ACTIVITY_STATE_UNKNOWN' | 'NOT_START' | 'RUNNING' | 'PAUSED' | 'OVER';
 
 /**
  * 创建全场满额送活动请求参数
@@ -4584,10 +4580,7 @@ export interface GetPayGiftActivityGoodsResponse {
 
 /** 医保混合支付类型 */
 export type MedInsMixPayType =
-  | 'UNKNOWN_MIX_PAY_TYPE'
-  | 'CASH_ONLY'
-  | 'INSURANCE_ONLY'
-  | 'CASH_AND_INSURANCE';
+  'UNKNOWN_MIX_PAY_TYPE' | 'CASH_ONLY' | 'INSURANCE_ONLY' | 'CASH_AND_INSURANCE';
 
 /** 医保订单类型 */
 export type MedInsOrderType =

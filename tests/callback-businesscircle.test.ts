@@ -104,7 +104,7 @@ describe('Business Circle Callback', () => {
       );
 
       expect(result.data.points).toBeDefined();
-      expect(result.data.points!.earn).toBe(200);
+      expect(result.data.points?.earn).toBe(200);
     });
   });
 
