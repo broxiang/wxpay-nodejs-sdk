@@ -1,0 +1,55 @@
+name: Bug Report
+description: Report an issue or unexpected behavior in wxpay-nodejs-sdk
+title: '[Bug]: '
+labels: ['bug']
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Describe the bug
+      description: A clear and concise description of what went wrong.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Code snippet or steps to reproduce. Please redact all merchant IDs, APIv3 keys, and private keys.
+      render: typescript
+    validations:
+      required: true
+
+  - type: input
+    id: sdk-version
+    attributes:
+      label: SDK version
+      placeholder: e.g. 0.2.6
+    validations:
+      required: true
+
+  - type: input
+    id: node-version
+    attributes:
+      label: Node.js version
+      placeholder: e.g. 22.14.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: module-format
+    attributes:
+      label: Module format
+      options:
+        - ESM (import)
+        - CommonJS (require)
+        - TypeScript
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error output / stack trace
+      description: Redact any sensitive fields before posting.
+      render: shell

@@ -29,4 +29,8 @@ paths = [
   '''tests/.*\.test\.ts''',
   '''tests/.*\.ts''',
   '''README\.md''',
+  '''README\.zh-CN\.md''',
+  '''docs/.*\.md''',
+  '''examples/.*''',
+  '''llms\.txt''',
 ]

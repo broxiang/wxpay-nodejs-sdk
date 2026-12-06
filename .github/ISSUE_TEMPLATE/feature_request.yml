@@ -1,0 +1,25 @@
+name: Feature Request
+description: Propose a new WeChat Pay API v3 service, method, or SDK enhancement
+title: '[Feature]: '
+labels: ['enhancement']
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What WeChat Pay API v3 endpoint or SDK workflow are you trying to implement?
+    validations:
+      required: true
+
+  - type: input
+    id: doc-link
+    attributes:
+      label: Official WeChat Pay API v3 documentation URL
+      placeholder: https://pay.weixin.qq.com/doc/v3/...
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed API design
+      description: Share preferred method names, TypeScript types, or usage examples.
+      render: typescript

@@ -33,7 +33,7 @@ export default defineConfig(
     ],
   },
   {
-    files: ["tests/**/*.ts"],
+    files: ["tests/**/*.ts", "examples/**/*.{ts,mts}"],
     extends: [
       ...tseslint.configs.strict,
       ...tseslint.configs.stylistic,

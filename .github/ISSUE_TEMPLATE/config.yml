@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: WeChat Pay API v3 Official Docs
+    url: https://pay.weixin.qq.com/doc/v3/merchant/4012062524
+    about: Reference the official WeChat Pay API v3 documentation for endpoint and merchant account questions.
+  - name: Security Vulnerability Reporting
+    url: https://github.com/broxiang/wxpay-nodejs-sdk/security/advisories/new
+    about: Report cryptographic, signature, or credential-handling vulnerabilities privately.
