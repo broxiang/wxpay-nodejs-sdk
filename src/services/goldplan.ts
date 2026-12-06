@@ -1,15 +1,24 @@
-import type { WxPayResponse } from '../types/index.js';
+import type {
+  WxPayResponse,
+  ChangeGoldPlanStatusRequest,
+  ChangeCustomPageStatusRequest,
+  SetAdvertisingIndustryFilterRequest,
+  GoldPlanAdvertisingShowRequest,
+  GoldPlanStatusResponse,
+} from '../types/index.js';
 import type { WxPayClient } from '../core/client.js';
 
 /**
- * 商家零钱服务
+ * 点金计划服务（GoldPlan）
  *
- * 提供微信支付商家零钱（金盘计划）相关 API 封装，包括：
- * - 查询商户零钱余额
- * - 查询商户零钱流水
- * - 商家零钱状态管理
+ * 严格遵循微信支付服务商点金计划官方 API v3 规范：
+ * - 点金计划管理：`POST /v3/goldplan/merchants/changegoldplanstatus`
+ * - 商家小票管理：`POST /v3/goldplan/merchants/changecustompagestatus`
+ * - 同业过滤标签管理：`POST /v3/goldplan/merchants/set-advertising-industry-filter`
+ * - 开通广告展示：`POST /v3/goldplan/merchants/open-advertising-show`
+ * - 关闭广告展示：`POST /v3/goldplan/merchants/close-advertising-show`
  *
- * @see https://pay.weixin.qq.com/doc/v3/merchant/4012064295
+ * @see https://pay.weixin.qq.com/doc/v3/partner/4012476511
  */
 export class GoldPlanService {
   private readonly client: WxPayClient;
@@ -19,36 +28,61 @@ export class GoldPlanService {
   }
 
   /**
-   * 查询商户零钱余额
+   * 点金计划管理（开通或关闭特约商户点金计划）
    *
-   * @param mchid - 商户号
-   * @returns 零钱余额信息
+   * @see https://pay.weixin.qq.com/doc/v3/partner/4012476511
    */
-  async queryBalance(mchid: string): Promise<WxPayResponse<Record<string, unknown>>> {
-    return this.client.get(`/v3/merchant/fund/balance/${mchid}`);
+  async changeGoldPlanStatus(
+    request: ChangeGoldPlanStatusRequest,
+  ): Promise<WxPayResponse<GoldPlanStatusResponse>> {
+    return this.client.post<GoldPlanStatusResponse>(
+      '/v3/goldplan/merchants/changegoldplanstatus',
+      request,
+    );
   }
 
   /**
-   * 查询商户零钱流水
+   * 商家小票管理（开通或关闭特约商户自定义小票功能）
    *
-   * @param mchid - 商户号
-   * @param params - 查询参数
-   * @returns 零钱流水列表
+   * @see https://pay.weixin.qq.com/doc/v3/partner/4012476524
    */
-  async queryFlow(
-    mchid: string,
-    params?: Record<string, unknown>,
-  ): Promise<WxPayResponse<Record<string, unknown>>> {
-    return this.client.get(`/v3/merchant/fund/flow`, { mchid, ...params });
+  async changeCustomPageStatus(
+    request: ChangeCustomPageStatusRequest,
+  ): Promise<WxPayResponse<GoldPlanStatusResponse>> {
+    return this.client.post<GoldPlanStatusResponse>(
+      '/v3/goldplan/merchants/changecustompagestatus',
+      request,
+    );
   }
 
   /**
-   * 查询商家零钱状态
+   * 同业过滤标签管理（屏蔽竞争对手行业广告展示）
    *
-   * @param mchid - 商户号
-   * @returns 零钱状态信息
+   * @see https://pay.weixin.qq.com/doc/v3/partner/4012476533
    */
-  async queryStatus(mchid: string): Promise<WxPayResponse<Record<string, unknown>>> {
-    return this.client.get(`/v3/merchant/fund/status/${mchid}`);
+  async setAdvertisingIndustryFilter(
+    request: SetAdvertisingIndustryFilterRequest,
+  ): Promise<WxPayResponse> {
+    return this.client.post('/v3/goldplan/merchants/set-advertising-industry-filter', request);
+  }
+
+  /**
+   * 开通广告展示
+   *
+   * @see https://pay.weixin.qq.com/doc/v3/partner/4012476542
+   */
+  async openAdvertisingShow(request: GoldPlanAdvertisingShowRequest): Promise<WxPayResponse> {
+    return this.client.post('/v3/goldplan/merchants/open-advertising-show', request);
+  }
+
+  /**
+   * 关闭广告展示
+   *
+   * @see https://pay.weixin.qq.com/doc/v3/partner/4012476550
+   */
+  async closeAdvertisingShow(
+    request: Pick<GoldPlanAdvertisingShowRequest, 'sub_mchid'>,
+  ): Promise<WxPayResponse> {
+    return this.client.post('/v3/goldplan/merchants/close-advertising-show', request);
   }
 }

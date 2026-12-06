@@ -84,4 +84,33 @@ describe('sensitive', () => {
     const result = decryptSensitiveFields(obj, 'Fallback', privateKey);
     expect(result.name).toBe('not-encrypted-plaintext');
   });
+
+  it('should encrypt and decrypt nested object paths and array wildcard paths', () => {
+    registerSensitiveFields('NestedOrder', [
+      'payer.name',
+      'receivers[].name',
+      'transfer_detail_list[].user_name',
+    ]);
+    const obj = {
+      payer: { name: '王五', openid: 'o123' },
+      receivers: [
+        { name: '张三', account: 'acc1' },
+        { name: '李四', account: 'acc2' },
+      ],
+      transfer_detail_list: [{ user_name: '赵六', amount: 100 }],
+    };
+
+    const encrypted = encryptSensitiveFields(obj, 'NestedOrder', publicKey);
+    expect(encrypted.payer.name).not.toBe('王五');
+    expect(encrypted.payer.openid).toBe('o123');
+    expect(encrypted.receivers[0]?.name).not.toBe('张三');
+    expect(encrypted.receivers[1]?.name).not.toBe('李四');
+    expect(encrypted.transfer_detail_list[0]?.user_name).not.toBe('赵六');
+
+    const decrypted = decryptSensitiveFields(encrypted, 'NestedOrder', privateKey);
+    expect(decrypted.payer.name).toBe('王五');
+    expect(decrypted.receivers[0]?.name).toBe('张三');
+    expect(decrypted.receivers[1]?.name).toBe('李四');
+    expect(decrypted.transfer_detail_list[0]?.user_name).toBe('赵六');
+  });
 });

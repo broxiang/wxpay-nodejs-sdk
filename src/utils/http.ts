@@ -11,8 +11,11 @@ import {
 
 export { WxPayError, ServiceException, ValidationException, MalformedMessageException };
 
+/** 微信支付平台验签探测流量前缀（必须验签失败并拒绝） */
+export const WECHATPAY_SIGNTEST_PREFIX = 'WECHATPAY/SIGNTEST/';
+
 /** 生成动态 User-Agent 字符串 */
-function getUserAgent(): string {
+export function getUserAgent(): string {
   const platform = os.platform();
   const arch = os.arch();
   const nodeVersion = process.version;
@@ -39,6 +42,16 @@ export function buildUrl(base: string, path: string, params?: Record<string, unk
 }
 
 /**
+ * 安全编码 URL 路径参数，防止路径穿越或参数注入
+ */
+export function encodePathSegment(value: string, fieldName = 'path parameter'): string {
+  if (!value) {
+    throw new Error(`${fieldName} 不能为空`);
+  }
+  return encodeURIComponent(value);
+}
+
+/**
  * 从微信支付响应头中提取关键信息
  */
 export function parseResponseHeaders(headers: Headers): Record<string, string> {
@@ -46,6 +59,7 @@ export function parseResponseHeaders(headers: Headers): Record<string, string> {
   const keys = [
     'wechatpay-serial',
     'wechatpay-signature',
+    'wechatpay-signature-type',
     'wechatpay-timestamp',
     'wechatpay-nonce',
     'request-id',
@@ -111,8 +125,11 @@ export type ResponseVerifier = (
 /**
  * 解析微信支付 API 的 JSON 响应
  *
+ * - 启用应答验签时采用 Fail-Closed 策略：缺失任一签名头或验签失败立即抛出 ValidationException
+ * - 正确支持 HTTP 204 No Content 与空响应体（如关单、投诉回复、积分同步等接口）
+ *
  * @param response - Fetch Response 对象
- * @param verify - 可选的验签函数，传入时将验证应答签名
+ * @param verify - 可选的验签函数，传入时将严格验证应答签名
  */
 export async function parseResponse<T>(
   response: Response,
@@ -149,12 +166,42 @@ export async function parseResponse<T>(
     const nonce = headers['wechatpay-nonce'];
     const serial = headers['wechatpay-serial'];
 
-    if (signature && timestamp && nonce && serial) {
-      const valid = verify(rawBody, signature, timestamp, nonce, serial);
-      if (!valid) {
-        throw new ValidationException('应答签名验证失败');
-      }
+    const missingHeaders: string[] = [];
+    if (!signature) missingHeaders.push('Wechatpay-Signature');
+    if (!timestamp) missingHeaders.push('Wechatpay-Timestamp');
+    if (!nonce) missingHeaders.push('Wechatpay-Nonce');
+    if (!serial) missingHeaders.push('Wechatpay-Serial');
+
+    if (missingHeaders.length > 0) {
+      throw new ValidationException(`应答缺少必需的签名头: ${missingHeaders.join(', ')}`);
     }
+
+    if (signature?.startsWith(WECHATPAY_SIGNTEST_PREFIX)) {
+      throw new ValidationException('拒绝微信支付验签探测流量（WECHATPAY/SIGNTEST/）');
+    }
+
+    let valid = false;
+    try {
+      valid = verify(rawBody, signature ?? '', timestamp ?? '', nonce ?? '', serial ?? '');
+    } catch (error) {
+      if (error instanceof ValidationException) {
+        throw error;
+      }
+      throw new ValidationException(error instanceof Error ? error.message : '应答签名验证异常');
+    }
+
+    if (!valid) {
+      throw new ValidationException('应答签名验证失败');
+    }
+  }
+
+  // HTTP 204 No Content 或成功空响应体（如关单、删除回调、智慧商圈积分同步等）
+  if (response.status === 204 || rawBody.trim() === '') {
+    return {
+      status: response.status,
+      headers,
+      data: undefined as T,
+    };
   }
 
   let data: T;

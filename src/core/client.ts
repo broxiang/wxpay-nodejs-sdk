@@ -1,15 +1,18 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
-import os from 'node:os';
+import path from 'node:path';
+import util from 'node:util';
 import type { WxPayOptions, WxPayResponse, WxPayErrorDetail } from '../types/index.js';
-import { SDK_VERSION } from '../version.js';
 import { CertificateManager } from './certificate.js';
 import {
   WxPayError,
   buildUrl,
   createRequestHeaders,
+  getUserAgent,
   parseResponse,
   type ResponseVerifier,
 } from '../utils/http.js';
+import { HttpException, ServiceException, ValidationException } from '../utils/exceptions.js';
 import {
   buildSignString,
   sign,
@@ -18,18 +21,38 @@ import {
   verifySignature,
 } from '../utils/sign.js';
 
+/** 仅幂等请求允许在网络错误/超时时自动切换备用域名重试，避免重复下单/扣款 */
+const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** 根据文件扩展名推断微信支付媒体上传所需的 MIME 类型 */
+function inferMimeType(filename: string): string {
+  const ext = path.extname(filename).toLowerCase();
+  switch (ext) {
+    case '.jpg':
+    case '.jpeg':
+      return 'image/jpeg';
+    case '.png':
+      return 'image/png';
+    case '.bmp':
+      return 'image/bmp';
+    case '.mp4':
+      return 'video/mp4';
+    default:
+      return 'application/octet-stream';
+  }
+}
+
+/** 清理上传文件名，防止 multipart Content-Disposition 注入 */
+function sanitizeFilename(filename: string): string {
+  const base = path.basename(filename).replace(/[\r\n"\\]/g, '_');
+  return base || 'upload.bin';
+}
+
 /**
  * 微信支付 API V3 客户端
  *
- * @example
- * ```ts
- * const wxpay = new WxPayClient({
- *   mchid: '1900000100',
- *   apiV3Key: 'your-api-v3-key',
- *   serialNo: 'your-certificate-serial-number',
- *   privateKey: fs.readFileSync('/path/to/apiclient_key.pem'),
- * });
- * ```
+ * 敏感凭据（apiV3Key、privateKey）均采用 ES 私有字段存储，并实现了
+ * `toJSON()` 与 `[util.inspect.custom]()` 脱敏，防止日志打印或序列化泄露私钥。
  */
 export class WxPayClient {
   /** 生产环境 API 主域名 */
@@ -41,19 +64,11 @@ export class WxPayClient {
   /** 沙箱环境 API 地址 */
   private static readonly SANDBOX_BASE = 'https://api.mch.weixin.qq.com/sandboxnew';
 
-  /** 动态 User-Agent 字符串 */
-  private static readonly USER_AGENT = (() => {
-    const platform = os.platform();
-    const arch = os.arch();
-    const nodeVersion = process.version;
-    return `wxpay-nodejs-sdk/${SDK_VERSION} (${platform} ${arch}) Node.js/${nodeVersion}`;
-  })();
-
   /** 商户号 */
   public readonly mchid: string;
-  private readonly apiV3Key: string;
+  readonly #apiV3Key: string;
   private readonly serialNo: string;
-  private readonly privateKey: string | Buffer;
+  readonly #privateKey: string | Buffer;
   private readonly timeout: number;
   private readonly baseUrl: string;
   private readonly backupUrl: string | null;
@@ -65,16 +80,17 @@ export class WxPayClient {
 
   constructor(options: WxPayOptions) {
     this.mchid = options.mchid;
-    this.apiV3Key = options.apiV3Key;
+    this.#apiV3Key = options.apiV3Key;
     this.serialNo = options.serialNo;
-    this.privateKey = this.resolvePrivateKey(options.privateKey);
+    this.#privateKey = this.resolvePrivateKey(options.privateKey);
     this.timeout = options.timeout ?? 30000;
     this.baseUrl = options.sandbox ? WxPayClient.SANDBOX_BASE : WxPayClient.PRODUCTION_BASE;
-    this.backupUrl = options.sandbox ? null : WxPayClient.PRODUCTION_BACKUP;
+    const enableFailover = options.enableFailover ?? true;
+    this.backupUrl = !options.sandbox && enableFailover ? WxPayClient.PRODUCTION_BACKUP : null;
     this.enableResponseVerification = options.enableResponseVerification ?? true;
     this.customFetch = options.customFetch ?? fetch;
 
-    this.certificates = new CertificateManager(this.apiV3Key, options.platformCertificates);
+    this.certificates = new CertificateManager(this.#apiV3Key, options.platformCertificates);
 
     // 配置微信支付公钥（推荐模式）
     if (options.wxpayPublicKeyId && options.wxpayPublicKey) {
@@ -87,72 +103,77 @@ export class WxPayClient {
    * 发起 GET 请求
    */
   async get<T = unknown>(
-    path: string,
+    reqPath: string,
     params?: Record<string, unknown>,
+    options?: { skipVerification?: boolean },
   ): Promise<WxPayResponse<T>> {
-    return this.request<T>('GET', path, params);
+    return this.request<T>('GET', reqPath, params, undefined, undefined, options?.skipVerification);
   }
 
   /**
    * 发起 POST 请求
    */
   async post<T = unknown>(
-    path: string,
+    reqPath: string,
     body?: object,
     params?: Record<string, unknown>,
     extraHeaders?: Record<string, string>,
   ): Promise<WxPayResponse<T>> {
-    return this.request<T>('POST', path, params, body, extraHeaders);
+    return this.request<T>('POST', reqPath, params, body, extraHeaders);
   }
 
   /**
    * 发起 PUT 请求
    */
   async put<T = unknown>(
-    path: string,
+    reqPath: string,
     body?: object,
     params?: Record<string, unknown>,
   ): Promise<WxPayResponse<T>> {
-    return this.request<T>('PUT', path, params, body);
+    return this.request<T>('PUT', reqPath, params, body);
   }
 
   /**
    * 发起 PATCH 请求
    */
   async patch<T = unknown>(
-    path: string,
+    reqPath: string,
     body?: object,
     params?: Record<string, unknown>,
   ): Promise<WxPayResponse<T>> {
-    return this.request<T>('PATCH', path, params, body);
+    return this.request<T>('PATCH', reqPath, params, body);
   }
 
   /**
    * 发起 DELETE 请求
    */
   async delete<T = unknown>(
-    path: string,
+    reqPath: string,
     params?: Record<string, unknown>,
+    body?: object,
   ): Promise<WxPayResponse<T>> {
-    return this.request<T>('DELETE', path, params);
+    return this.request<T>('DELETE', reqPath, params, body);
   }
 
   /**
-   * 下载原始二进制文件（账单下载等场景）
+   * 下载原始二进制文件（账单下载、投诉图片下载等场景）
    *
-   * 直接请求完整的 URL（非 API 路径），返回原始响应体。
-   * 用于下载账单等返回非 JSON 格式数据的场景。
+   * 同时支持完整 URL（如账单接口返回的 download_url）和相对 API 路径（如 `/v3/merchant-service/images/{media_id}`）。
    *
-   * @param url - 完整的下载 URL（从申请账单接口返回的 download_url）
+   * @param urlOrPath - 完整的下载 URL 或 `/v3/...` 相对路径
    * @returns 包含原始 Buffer 数据和响应头的 WxPayResponse
    */
-  async downloadRaw(url: string): Promise<WxPayResponse<Buffer>> {
+  async downloadRaw(urlOrPath: string): Promise<WxPayResponse<Buffer>> {
     const method = 'GET';
     const bodyStr = '';
     const timestamp = Math.floor(Date.now() / 1000);
     const nonce = generateNonce();
 
-    const urlObj = new URL(url);
+    const urlObj =
+      urlOrPath.startsWith('http://') || urlOrPath.startsWith('https://')
+        ? new URL(urlOrPath)
+        : new URL(urlOrPath, this.baseUrl);
+    const targetUrl = urlObj.toString();
     const signPath = urlObj.pathname + urlObj.search;
 
     const signString = buildSignString({
@@ -163,7 +184,7 @@ export class WxPayClient {
       body: bodyStr,
     });
 
-    const signature = sign(signString, this.privateKey);
+    const signature = sign(signString, this.#privateKey);
     const authorization = buildAuthorization(
       this.mchid,
       this.serialNo,
@@ -175,7 +196,7 @@ export class WxPayClient {
     const headers: Record<string, string> = {
       Authorization: authorization,
       Accept: 'application/json',
-      'User-Agent': WxPayClient.USER_AGENT,
+      'User-Agent': getUserAgent(),
     };
 
     const serial = this.certificates.getNewestSerial();
@@ -189,14 +210,12 @@ export class WxPayClient {
     }, this.timeout);
 
     try {
-      const response = await this.customFetch(url, {
+      const response = await this.customFetch(targetUrl, {
         method,
         headers,
         signal: controller.signal,
       });
 
-      // 下载账单的响应不包含签名，无需验签
-      // 但需要处理错误响应
       if (!response.ok) {
         let errorDetail: WxPayErrorDetail;
         try {
@@ -215,7 +234,7 @@ export class WxPayClient {
             message: `HTTP ${response.status}: ${response.statusText}`,
           };
         }
-        throw new WxPayError(response.status, {}, errorDetail);
+        throw new ServiceException(response.status, {}, errorDetail);
       }
 
       const arrayBuffer = await response.arrayBuffer();
@@ -236,22 +255,12 @@ export class WxPayClient {
         throw error;
       }
       if (error instanceof DOMException && error.name === 'AbortError') {
-        throw new WxPayError(
-          0,
-          {},
-          {
-            code: 'REQUEST_TIMEOUT',
-            message: `请求超时 (${this.timeout}ms)`,
-          },
-        );
+        throw new HttpException(`请求超时 (${this.timeout}ms)`, error, 'REQUEST_TIMEOUT');
       }
-      throw new WxPayError(
-        0,
-        {},
-        {
-          code: 'NETWORK_ERROR',
-          message: error instanceof Error ? error.message : '网络请求失败',
-        },
+      throw new HttpException(
+        error instanceof Error ? error.message : '网络请求失败',
+        error instanceof Error ? error : undefined,
+        'NETWORK_ERROR',
       );
     } finally {
       clearTimeout(timeoutId);
@@ -261,23 +270,32 @@ export class WxPayClient {
   /**
    * 上传文件（multipart/form-data）
    *
-   * 用于图片上传等需要提交文件的场景。
-   * 微信支付文件上传接口要求将 meta（JSON）和 file 分别作为 form-data 的两个 part 提交，
-   * 签名计算基于 meta 部分的 JSON 字符串。
+   * 符合微信支付 API V3 媒体上传规范：
+   * - 自动计算文件原始二进制的 SHA-256 摘要，并默认构造 `meta = { filename, sha256 }`
+   * - 仅对 `meta` 的 JSON 字符串进行签名计算
+   * - 清理 filename 防止 multipart 头部注入，并按扩展名推断正确的 Content-Type
    *
-   * @param path - API 路径
+   * @param reqPath - API 路径
    * @param file - 文件内容 Buffer
-   * @param filename - 文件名
-   * @param meta - 业务参数（作为 meta part 的 JSON 内容）
+   * @param filename - 文件名（需包含扩展名，如 image.jpg）
+   * @param meta - 可选扩展 meta 字段（默认已自动填充 filename 与 sha256）
    */
   async upload<T = unknown>(
-    path: string,
+    reqPath: string,
     file: Buffer,
     filename: string,
     meta?: Record<string, unknown>,
   ): Promise<WxPayResponse<T>> {
-    const url = buildUrl(this.baseUrl, path);
-    const metaStr = meta ? JSON.stringify(meta) : '{}';
+    const safeFilename = sanitizeFilename(filename);
+    const sha256 = crypto.createHash('sha256').update(file).digest('hex');
+    const resolvedMeta: Record<string, unknown> = {
+      filename: safeFilename,
+      sha256,
+      ...meta,
+    };
+
+    const url = buildUrl(this.baseUrl, reqPath);
+    const metaStr = JSON.stringify(resolvedMeta);
     const timestamp = Math.floor(Date.now() / 1000);
     const nonce = generateNonce();
 
@@ -292,7 +310,7 @@ export class WxPayClient {
       body: metaStr,
     });
 
-    const signature = sign(signString, this.privateKey);
+    const signature = sign(signString, this.#privateKey);
     const authorization = buildAuthorization(
       this.mchid,
       this.serialNo,
@@ -301,8 +319,9 @@ export class WxPayClient {
       signature,
     );
 
-    const boundary = `----WxPayNodeJSSDK${Date.now()}`;
+    const boundary = `----WxPayNodeJSSDK${crypto.randomBytes(8).toString('hex')}`;
     const crlf = '\r\n';
+    const fileMime = inferMimeType(safeFilename);
 
     const parts: Buffer[] = [];
 
@@ -315,7 +334,7 @@ export class WxPayClient {
 
     // file part
     const fileHeader = Buffer.from(
-      `--${boundary}${crlf}Content-Disposition: form-data; name="file"; filename="${filename}"${crlf}Content-Type: application/octet-stream${crlf}${crlf}`,
+      `--${boundary}${crlf}Content-Disposition: form-data; name="file"; filename="${safeFilename}"${crlf}Content-Type: ${fileMime}${crlf}${crlf}`,
     );
     parts.push(fileHeader);
     parts.push(file);
@@ -330,7 +349,7 @@ export class WxPayClient {
       Authorization: authorization,
       Accept: 'application/json',
       'Content-Type': `multipart/form-data; boundary=${boundary}`,
-      'User-Agent': WxPayClient.USER_AGENT,
+      'User-Agent': getUserAgent(),
     };
 
     const serial = this.certificates.getNewestSerial();
@@ -357,22 +376,12 @@ export class WxPayClient {
         throw error;
       }
       if (error instanceof DOMException && error.name === 'AbortError') {
-        throw new WxPayError(
-          0,
-          {},
-          {
-            code: 'REQUEST_TIMEOUT',
-            message: `请求超时 (${this.timeout}ms)`,
-          },
-        );
+        throw new HttpException(`请求超时 (${this.timeout}ms)`, error, 'REQUEST_TIMEOUT');
       }
-      throw new WxPayError(
-        0,
-        {},
-        {
-          code: 'NETWORK_ERROR',
-          message: error instanceof Error ? error.message : '网络请求失败',
-        },
+      throw new HttpException(
+        error instanceof Error ? error.message : '网络请求失败',
+        error instanceof Error ? error : undefined,
+        'NETWORK_ERROR',
       );
     } finally {
       clearTimeout(timeoutId);
@@ -382,53 +391,54 @@ export class WxPayClient {
   /**
    * 通用 HTTP 请求方法
    *
-   * 支持跨城容灾：当主域名请求失败（网络错误、超时）时，自动切换到备用域名重试。
+   * 跨城容灾策略：
+   * - 仅在启用 `enableFailover`（非沙箱默认开启）且为幂等请求（GET/HEAD/OPTIONS）时，
+   *   主域名遇到网络异常或超时会自动切换到备用域名（api2.mch.weixin.qq.com）重试，
+   *   每次尝试重新生成 timestamp 与 nonce。
+   * - 非幂等请求（POST/PUT/PATCH/DELETE）不自动切换重试，避免引发重复下单/扣款风险。
    */
   private async request<T = unknown>(
     method: string,
-    path: string,
+    reqPath: string,
     params?: Record<string, unknown>,
     body?: object,
     extraHeaders?: Record<string, string>,
+    skipVerification = false,
   ): Promise<WxPayResponse<T>> {
+    const upperMethod = method.toUpperCase();
     const bodyStr = body ? JSON.stringify(body) : '';
-    const timestamp = Math.floor(Date.now() / 1000);
-    const nonce = generateNonce();
-
-    const headers = createRequestHeaders({
-      authorization: '',
-      wechatPaySerial: this.certificates.getNewestSerial(),
-      additional: extraHeaders,
-    });
 
     const urls = [this.baseUrl];
-    if (this.backupUrl) {
+    if (this.backupUrl && IDEMPOTENT_METHODS.has(upperMethod)) {
       urls.push(this.backupUrl);
     }
 
     let lastError: unknown;
 
-    for (const baseUrl of urls) {
-      const url = buildUrl(baseUrl, path, params);
+    for (let i = 0; i < urls.length; i += 1) {
+      const baseUrl = urls[i];
+      if (!baseUrl) continue;
+
+      const timestamp = Math.floor(Date.now() / 1000);
+      const nonce = generateNonce();
+      const url = buildUrl(baseUrl, reqPath, params);
       const urlObj = new URL(url);
       const signPath = urlObj.pathname + urlObj.search;
 
       const signString = buildSignString({
-        method: method.toUpperCase(),
+        method: upperMethod,
         path: signPath,
         timestamp,
         nonce,
         body: bodyStr,
       });
 
-      const signature = sign(signString, this.privateKey);
-      headers['Authorization'] = buildAuthorization(
-        this.mchid,
-        this.serialNo,
-        timestamp,
-        nonce,
-        signature,
-      );
+      const signature = sign(signString, this.#privateKey);
+      const headers = createRequestHeaders({
+        authorization: buildAuthorization(this.mchid, this.serialNo, timestamp, nonce, signature),
+        wechatPaySerial: this.certificates.getNewestSerial(),
+        additional: extraHeaders,
+      });
 
       const controller = new AbortController();
       const timeoutId = setTimeout(() => {
@@ -437,39 +447,29 @@ export class WxPayClient {
 
       try {
         const response = await this.customFetch(url, {
-          method,
+          method: upperMethod,
           headers,
           body: bodyStr || undefined,
           signal: controller.signal,
         });
 
-        return await parseResponse<T>(response, this.createVerifier());
+        const verifier = skipVerification ? undefined : this.createVerifier();
+        return await parseResponse<T>(response, verifier);
       } catch (error) {
         lastError = error;
 
-        const isNetworkError =
-          !(error instanceof WxPayError) &&
-          !(error instanceof DOMException && error.name === 'AbortError');
+        const isLastAttempt = i === urls.length - 1;
+        const canRetry = !(error instanceof WxPayError);
 
-        if (!isNetworkError || urls.indexOf(baseUrl) === urls.length - 1) {
+        if (!canRetry || isLastAttempt) {
           if (error instanceof WxPayError) throw error;
           if (error instanceof DOMException && error.name === 'AbortError') {
-            throw new WxPayError(
-              0,
-              {},
-              {
-                code: 'REQUEST_TIMEOUT',
-                message: `请求超时 (${this.timeout}ms)`,
-              },
-            );
+            throw new HttpException(`请求超时 (${this.timeout}ms)`, error, 'REQUEST_TIMEOUT');
           }
-          throw new WxPayError(
-            0,
-            {},
-            {
-              code: 'NETWORK_ERROR',
-              message: error instanceof Error ? error.message : '网络请求失败',
-            },
+          throw new HttpException(
+            error instanceof Error ? error.message : '网络请求失败',
+            error instanceof Error ? error : undefined,
+            'NETWORK_ERROR',
           );
         }
       } finally {
@@ -477,13 +477,10 @@ export class WxPayClient {
       }
     }
 
-    throw new WxPayError(
-      0,
-      {},
-      {
-        code: 'NETWORK_ERROR',
-        message: lastError instanceof Error ? lastError.message : '网络请求失败',
-      },
+    throw new HttpException(
+      lastError instanceof Error ? lastError.message : '网络请求失败',
+      lastError instanceof Error ? lastError : undefined,
+      'NETWORK_ERROR',
     );
   }
 
@@ -493,14 +490,11 @@ export class WxPayClient {
   private resolvePrivateKey(key: string | Buffer): string | Buffer {
     if (Buffer.isBuffer(key)) return key;
 
-    // 以 PEM 格式开头，直接返回
     if (key.startsWith('-----BEGIN')) return key;
 
-    // 否则认为是文件路径
     try {
       return fs.readFileSync(key, 'utf-8');
     } catch {
-      // 如果读取失败，假定是密钥内容
       return key;
     }
   }
@@ -511,10 +505,8 @@ export class WxPayClient {
   private resolvePublicKey(key: string | Buffer): string {
     if (Buffer.isBuffer(key)) return key.toString('utf-8');
 
-    // 以 PEM 格式开头，直接返回
     if (key.startsWith('-----BEGIN')) return key;
 
-    // 否则认为是文件路径
     try {
       return fs.readFileSync(key, 'utf-8');
     } catch {
@@ -537,9 +529,27 @@ export class WxPayClient {
     ): boolean => {
       const publicKey = this.certificates.getPublicKey(serial);
       if (!publicKey) {
-        throw new Error(`未找到序列号为 ${serial} 的平台证书或公钥，请确保已配置`);
+        throw new ValidationException(`未找到序列号为 ${serial} 的平台证书或公钥，请确保已配置`);
       }
       return verifySignature(body, signature, timestamp, nonce, publicKey);
     };
+  }
+
+  /** 安全序列化，隐藏私钥与 APIv3 密钥 */
+  toJSON(): Record<string, unknown> {
+    return {
+      mchid: this.mchid,
+      serialNo: this.serialNo,
+      baseUrl: this.baseUrl,
+      backupUrl: this.backupUrl,
+      timeout: this.timeout,
+      enableResponseVerification: this.enableResponseVerification,
+      certificates: this.certificates.toJSON(),
+    };
+  }
+
+  /** 自定义 Node.js util.inspect 输出，防止日志泄露敏感密钥 */
+  [util.inspect.custom](): Record<string, unknown> {
+    return this.toJSON();
   }
 }

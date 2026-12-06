@@ -1,5 +1,6 @@
 import type { WxPayResponse } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /** 电商收付通退款金额 */
 export interface EcommerceRefundAmount {
@@ -143,7 +144,7 @@ export class EcommerceRefundService {
     outRefundNo: string,
   ): Promise<WxPayResponse<QueryEcommerceRefundResponse>> {
     return this.client.get<QueryEcommerceRefundResponse>(
-      `/v3/ecommerce/refunds/out-refund-no/${outRefundNo}`,
+      `/v3/ecommerce/refunds/out-refund-no/${encodePathSegment(outRefundNo)}`,
       { sub_mchid: subMchid },
     );
   }
@@ -159,9 +160,12 @@ export class EcommerceRefundService {
     subMchid: string,
     refundId: string,
   ): Promise<WxPayResponse<QueryEcommerceRefundResponse>> {
-    return this.client.get<QueryEcommerceRefundResponse>(`/v3/ecommerce/refunds/id/${refundId}`, {
-      sub_mchid: subMchid,
-    });
+    return this.client.get<QueryEcommerceRefundResponse>(
+      `/v3/ecommerce/refunds/id/${encodePathSegment(refundId)}`,
+      {
+        sub_mchid: subMchid,
+      },
+    );
   }
 
   /**
@@ -176,7 +180,7 @@ export class EcommerceRefundService {
     request: CreateReturnAdvanceRequest,
   ): Promise<WxPayResponse<ReturnAdvanceResponse>> {
     return this.client.post<ReturnAdvanceResponse>(
-      `/v3/ecommerce/refunds/${request.refund_id}/return-advance`,
+      `/v3/ecommerce/refunds/${encodePathSegment(request.refund_id)}/return-advance`,
       { sub_mchid: request.sub_mchid },
     );
   }
@@ -193,7 +197,7 @@ export class EcommerceRefundService {
     refundId: string,
   ): Promise<WxPayResponse<ReturnAdvanceResponse>> {
     return this.client.get<ReturnAdvanceResponse>(
-      `/v3/ecommerce/refunds/${refundId}/return-advance`,
+      `/v3/ecommerce/refunds/${encodePathSegment(refundId)}/return-advance`,
       { sub_mchid: subMchid },
     );
   }

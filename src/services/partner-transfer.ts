@@ -10,6 +10,7 @@ import type {
   CloseMerchantTransferAuthorizationResponse,
 } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /** 服务商商家转账请求参数 */
 export interface PartnerTransferRequest {
@@ -219,7 +220,7 @@ export class PartnerTransferService {
     subMchid: string,
   ): Promise<WxPayResponse<PartnerTransferQueryResponse>> {
     return this.client.get<PartnerTransferQueryResponse>(
-      `/v3/fund-app/mch-transfer/partner/transfer-bills/out-bill-no/${outBillNo}`,
+      `/v3/fund-app/mch-transfer/partner/transfer-bills/out-bill-no/${encodePathSegment(outBillNo)}`,
       { sub_mchid: subMchid },
     );
   }
@@ -236,7 +237,7 @@ export class PartnerTransferService {
     subMchid: string,
   ): Promise<WxPayResponse<PartnerTransferQueryResponse>> {
     return this.client.get<PartnerTransferQueryResponse>(
-      `/v3/fund-app/mch-transfer/partner/transfer-bills/transfer-bill-no/${transferBillNo}`,
+      `/v3/fund-app/mch-transfer/partner/transfer-bills/transfer-bill-no/${encodePathSegment(transferBillNo)}`,
       { sub_mchid: subMchid },
     );
   }
@@ -249,7 +250,7 @@ export class PartnerTransferService {
    */
   async cancelTransfer(outBillNo: string, subMchid: string): Promise<WxPayResponse> {
     return this.client.post(
-      `/v3/fund-app/mch-transfer/partner/transfer-bills/out-bill-no/${outBillNo}/cancel`,
+      `/v3/fund-app/mch-transfer/partner/transfer-bills/out-bill-no/${encodePathSegment(outBillNo)}/cancel`,
       { sub_mchid: subMchid },
     );
   }
@@ -293,7 +294,7 @@ export class PartnerTransferService {
     subMchid: string,
   ): Promise<WxPayResponse<QueryMerchantTransferElecSignResponse>> {
     return this.client.get<QueryMerchantTransferElecSignResponse>(
-      `/v3/fund-app/mch-transfer/partner/elecsign/out-bill-no/${outBillNo}`,
+      `/v3/fund-app/mch-transfer/partner/elecsign/out-bill-no/${encodePathSegment(outBillNo)}`,
       { sub_mchid: subMchid },
     );
   }
@@ -325,7 +326,7 @@ export class PartnerTransferService {
     subMchid: string,
   ): Promise<WxPayResponse<QueryMerchantTransferElecSignResponse>> {
     return this.client.get<QueryMerchantTransferElecSignResponse>(
-      `/v3/fund-app/mch-transfer/partner/elecsign/transfer-bill-no/${transferBillNo}`,
+      `/v3/fund-app/mch-transfer/partner/elecsign/transfer-bill-no/${encodePathSegment(transferBillNo)}`,
       { sub_mchid: subMchid },
     );
   }
@@ -395,7 +396,7 @@ export class PartnerTransferService {
   ): Promise<WxPayResponse<QueryMerchantTransferAuthorizationResponse>> {
     const { sub_mchid, out_authorization_no, is_display_authorization } = request;
     return this.client.get<QueryMerchantTransferAuthorizationResponse>(
-      `/v3/fund-app/mch-transfer/partner/user-confirm-authorization/out-authorization-no/${out_authorization_no}`,
+      `/v3/fund-app/mch-transfer/partner/user-confirm-authorization/out-authorization-no/${encodePathSegment(out_authorization_no)}`,
       { sub_mchid, is_display_authorization },
     );
   }
@@ -430,7 +431,7 @@ export class PartnerTransferService {
   ): Promise<WxPayResponse<CloseMerchantTransferAuthorizationResponse>> {
     const { sub_mchid, out_authorization_no } = request;
     return this.client.post<CloseMerchantTransferAuthorizationResponse>(
-      `/v3/fund-app/mch-transfer/partner/user-confirm-authorization/out-authorization-no/${out_authorization_no}/close`,
+      `/v3/fund-app/mch-transfer/partner/user-confirm-authorization/out-authorization-no/${encodePathSegment(out_authorization_no)}/close`,
       { sub_mchid },
     );
   }

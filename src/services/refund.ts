@@ -8,6 +8,7 @@ import type {
   ApplyAbnormalRefundResponse,
 } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /**
  * 境内退款服务
@@ -57,7 +58,7 @@ export class RefundService {
    */
   async queryByOutRefundNo(params: QueryRefundParams): Promise<WxPayResponse<QueryRefundResponse>> {
     return this.client.get<QueryRefundResponse>(
-      `/v3/refund/domestic/refunds/${params.outRefundNo}`,
+      `/v3/refund/domestic/refunds/${encodePathSegment(params.outRefundNo)}`,
     );
   }
 
@@ -78,7 +79,7 @@ export class RefundService {
     request: ApplyAbnormalRefundRequest,
   ): Promise<WxPayResponse<ApplyAbnormalRefundResponse>> {
     return this.client.post<ApplyAbnormalRefundResponse>(
-      `/v3/refund/domestic/refunds/${refundId}/apply-abnormal-refund`,
+      `/v3/refund/domestic/refunds/${encodePathSegment(refundId)}/apply-abnormal-refund`,
       request,
     );
   }

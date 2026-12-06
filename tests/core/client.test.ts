@@ -36,6 +36,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       expect(client.mchid).toBe('1900000100');
@@ -48,6 +49,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       // 验证内部使用了生产环境 URL（通过请求来验证）
@@ -68,6 +70,7 @@ describe('WxPayClient', () => {
         serialNo: CERT_SERIAL_NO,
         privateKey,
         sandbox: true,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -89,6 +92,7 @@ describe('WxPayClient', () => {
         serialNo: CERT_SERIAL_NO,
         privateKey,
         timeout: 60000,
+        enableResponseVerification: false,
       });
 
       // 通过触发超时来验证 timeout 值
@@ -105,6 +109,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       mockFetch.mockRejectedValue(new DOMException('Timeout', 'AbortError'));
@@ -133,6 +138,7 @@ describe('WxPayClient', () => {
             },
           },
         ],
+        enableResponseVerification: false,
       });
 
       expect(client.certificates).toBeDefined();
@@ -149,6 +155,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey: buf,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -165,6 +172,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -186,6 +194,7 @@ describe('WxPayClient', () => {
           apiV3Key: '0123456789abcdef0123456789abcdef',
           serialNo: CERT_SERIAL_NO,
           privateKey: keyPath,
+          enableResponseVerification: false,
         });
 
         const mockResponse = new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -208,6 +217,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey: nonExistentPath,
+        enableResponseVerification: false,
       });
 
       // 不会抛出错误，因为 fallback 机制将路径当作密钥内容
@@ -233,6 +243,7 @@ describe('WxPayClient', () => {
         privateKey,
         wxpayPublicKeyId: 'PUB_KEY_ID_001',
         wxpayPublicKey: Buffer.from(pubKeyPem),
+        enableResponseVerification: false,
       });
 
       expect(client).toBeDefined();
@@ -257,6 +268,7 @@ describe('WxPayClient', () => {
           privateKey,
           wxpayPublicKeyId: 'PUB_KEY_ID_001',
           wxpayPublicKey: pubKeyPath,
+          enableResponseVerification: false,
         });
 
         expect(client).toBeDefined();
@@ -274,6 +286,7 @@ describe('WxPayClient', () => {
         privateKey,
         wxpayPublicKeyId: 'PUB_KEY_ID_001',
         wxpayPublicKey: '/nonexistent/pubkey.pem',
+        enableResponseVerification: false,
       });
 
       expect(client).toBeDefined();
@@ -354,6 +367,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response(JSON.stringify({ data: 'test' }), { status: 200 });
@@ -372,6 +386,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const errorBody = {
@@ -396,6 +411,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response(JSON.stringify({ prepay_id: 'wx123' }), {
@@ -427,6 +443,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -456,6 +473,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -475,6 +493,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -496,6 +515,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -519,6 +539,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -537,6 +558,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -559,6 +581,7 @@ describe('WxPayClient', () => {
         serialNo: CERT_SERIAL_NO,
         privateKey,
         timeout: 1000,
+        enableResponseVerification: false,
       });
 
       mockFetch.mockRejectedValue(new DOMException('The operation was aborted', 'AbortError'));
@@ -574,6 +597,7 @@ describe('WxPayClient', () => {
         serialNo: CERT_SERIAL_NO,
         privateKey,
         timeout: 5000,
+        enableResponseVerification: false,
       });
 
       mockFetch.mockRejectedValue(new DOMException('aborted', 'AbortError'));
@@ -592,6 +616,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       mockFetch.mockRejectedValue(new Error('Connection refused'));
@@ -607,6 +632,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       mockFetch.mockRejectedValue('Unknown error');
@@ -621,6 +647,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const originalError = new WxPayError(
@@ -646,6 +673,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -672,6 +700,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -690,6 +719,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response(JSON.stringify({ ok: true }), { status: 200 });
@@ -717,6 +747,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const rawData = new Uint8Array([0x01, 0x02, 0x03, 0x04]);
@@ -743,6 +774,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const errorBody = { code: 'BILL_NOT_EXIST', message: '账单不存在' };
@@ -764,6 +796,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       mockFetch.mockImplementation(() =>
@@ -790,6 +823,7 @@ describe('WxPayClient', () => {
         serialNo: CERT_SERIAL_NO,
         privateKey,
         timeout: 5000,
+        enableResponseVerification: false,
       });
 
       mockFetch.mockRejectedValue(new DOMException('aborted', 'AbortError'));
@@ -805,6 +839,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       mockFetch.mockRejectedValue(new Error('Network down'));
@@ -820,6 +855,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const wxError = new WxPayError(400, {}, { code: 'PARAM_ERROR', message: '参数错误' });
@@ -840,6 +876,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response(JSON.stringify({ media_id: 'MEDIA_001' }), { status: 200 });
@@ -861,28 +898,31 @@ describe('WxPayClient', () => {
       expect(result.data).toEqual({ media_id: 'MEDIA_001' });
     });
 
-    it('should upload file with empty meta when not provided', async () => {
+    it('should auto-populate official filename and sha256 meta when not provided', async () => {
       const client = new WxPayClient({
         mchid: '1900000100',
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response(JSON.stringify({ media_id: 'MEDIA_002' }), { status: 200 });
       mockFetch.mockResolvedValue(mockResponse);
 
       const fileBuffer = Buffer.from('image-data');
+      const expectedSha256 = crypto.createHash('sha256').update(fileBuffer).digest('hex');
       await client.upload('/v3/merchant/media/upload', fileBuffer, 'img.png');
 
       const options = mockFetch.mock.calls[0][1] as RequestInit;
       const body = options.body as Buffer;
       const bodyStr = body.toString();
-      // meta part 应包含 "{}"
       expect(bodyStr).toContain('name="meta"');
-      expect(bodyStr).toContain('{}');
+      expect(bodyStr).toContain(`"filename":"img.png"`);
+      expect(bodyStr).toContain(`"sha256":"${expectedSha256}"`);
       expect(bodyStr).toContain('name="file"');
       expect(bodyStr).toContain('filename="img.png"');
+      expect(bodyStr).toContain('Content-Type: image/png');
     });
 
     it('should handle upload error response', async () => {
@@ -891,6 +931,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const errorBody = { code: 'FILE_TOO_LARGE', message: '文件过大' };
@@ -914,6 +955,7 @@ describe('WxPayClient', () => {
         serialNo: CERT_SERIAL_NO,
         privateKey,
         timeout: 3000,
+        enableResponseVerification: false,
       });
 
       mockFetch.mockRejectedValue(new DOMException('aborted', 'AbortError'));
@@ -930,6 +972,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       mockFetch.mockRejectedValue(new Error('Connection lost'));
@@ -946,6 +989,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const wxError = new WxPayError(429, {}, { code: 'RATE_LIMITED', message: '请求过于频繁' });
@@ -961,24 +1005,21 @@ describe('WxPayClient', () => {
   // ========== 综合场景测试 ==========
 
   describe('integration scenarios', () => {
-    it('should handle empty POST body', async () => {
+    it('should handle 204 No Content response cleanly without JSON parse error', async () => {
       const client = new WxPayClient({
         mchid: '1900000100',
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
-      // 204 No Content cannot have a body
       const mockResponse = new Response(null, { status: 204 });
       mockFetch.mockResolvedValue(mockResponse);
 
-      try {
-        await client.post('/v3/close', {});
-        expect.unreachable('Should have thrown');
-      } catch (err) {
-        expect(err).toBeInstanceOf(WxPayError);
-      }
+      const result = await client.post('/v3/close', {});
+      expect(result.status).toBe(204);
+      expect(result.data).toBeUndefined();
     });
 
     it('should handle JSON parse error on success response', async () => {
@@ -987,6 +1028,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response('not valid json', {
@@ -1012,6 +1054,7 @@ describe('WxPayClient', () => {
         apiV3Key: '0123456789abcdef0123456789abcdef',
         serialNo: CERT_SERIAL_NO,
         privateKey,
+        enableResponseVerification: false,
       });
 
       const mockResponse = new Response('null', {

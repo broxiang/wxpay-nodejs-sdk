@@ -1,5 +1,11 @@
 import crypto from 'node:crypto';
+import util from 'node:util';
 import { verifySignature } from '../utils/sign.js';
+import {
+  DecryptionException,
+  MalformedMessageException,
+  ValidationException,
+} from '../utils/exceptions.js';
 import type {
   CallbackNotification,
   CallbackHeaders,
@@ -44,135 +50,160 @@ export interface DecryptedCallback<T = unknown> {
 
 /**
  * 支持的签名类型
- *
- * 目前微信支付仅支持 WECHATPAY2-SHA256-RSA2048 签名类型，
- * 保留此类型以便未来扩展其他签名算法。
  */
 export type SignatureType = string;
 
-/**
- * 已知的签名类型常量
- */
+/** 已知的签名类型常量 */
 const SUPPORTED_SIGNATURE_TYPES = new Set(['WECHATPAY2-SHA256-RSA2048']);
 
 /** 默认签名类型 */
 const DEFAULT_SIGNATURE_TYPE = 'WECHATPAY2-SHA256-RSA2048';
 
-/**
- * 已知的加密算法常量
- */
+/** 已知的加密算法常量 */
 const SUPPORTED_ALGORITHMS = new Set(['AEAD_AES_256_GCM']);
+
+/** 微信支付验签探测压测签名特征前缀，必须拒绝 */
+const SIGN_TEST_PREFIX = 'WECHATPAY/SIGNTEST/';
+
+/**
+ * 将请求头键名统一归一化为小写，兼容 Express/Koa/Fastify/Fetch 等不同框架
+ */
+function normalizeHeaders(headers: CallbackHeaders): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    if (typeof value === 'string') {
+      result[key.toLowerCase()] = value;
+    } else if (Array.isArray(value) && typeof value[0] === 'string') {
+      result[key.toLowerCase()] = value[0];
+    }
+  }
+  return result;
+}
 
 /**
  * 微信支付回调通知处理器
  *
- * 负责验证回调签名并解密回调通知中的业务数据。
- * 支持通过 Wechatpay-Signature-Type 头识别签名类型。
+ * 负责验证回调签名并解密回调通知中的业务数据：
+ * - 自动归一化大小写 HTTP 请求头
+ * - 严格校验 Wechatpay-Serial / Signature / Timestamp / Nonce / Signature-Type
+ * - 主动拒绝 `WECHATPAY/SIGNTEST/` 探测流量
+ * - 使用 ES 私有字段保护 APIv3 密钥，防止日志序列化泄露
+ * - 统一抛出类型化异常（ValidationException / DecryptionException / MalformedMessageException）
  *
  * @see https://pay.weixin.qq.com/doc/v3/merchant/4012791861
  * @see https://pay.weixin.qq.com/doc/v3/merchant/4012075249
  */
 export class CallbackHandler {
-  private readonly apiV3Key: string;
+  readonly #apiV3Key: string;
   private readonly certificates: CertificateManager;
 
   constructor(apiV3Key: string, certificates: CertificateManager) {
-    this.apiV3Key = apiV3Key;
+    this.#apiV3Key = apiV3Key;
     this.certificates = certificates;
   }
 
   /**
    * 验证回调通知签名
    *
-   * 使用微信支付平台公钥验证回调通知的签名。
-   * 支持读取 Wechatpay-Signature-Type 头识别签名类型。
+   * 使用微信支付平台公钥或微信支付公钥验证回调通知签名。
+   * 支持大小写不敏感请求头及 `Wechatpay-Signature-Type` 头校验。
    *
    * @param headers - 回调请求头
    * @param body - 回调请求体（原始 JSON 字符串）
    * @returns 签名验证是否通过
-   * @throws 如果必填参数缺失、签名类型不支持或找不到对应的证书
+   * @throws ValidationException 必填请求头缺失、探测签名、签名类型不支持或找不到对应证书时
    */
   verifySignature(headers: CallbackHeaders, body: string): boolean {
-    // 参数校验
-    if (!headers['wechatpay-serial']) {
-      throw new Error('回调头 wechatpay-serial 不能为空');
+    const normalized = normalizeHeaders(headers);
+
+    const serialNo = normalized['wechatpay-serial'];
+    const signature = normalized['wechatpay-signature'];
+    const timestamp = normalized['wechatpay-timestamp'];
+    const nonce = normalized['wechatpay-nonce'];
+
+    if (!serialNo) {
+      throw new ValidationException('回调头 wechatpay-serial 不能为空');
     }
-    if (!headers['wechatpay-signature']) {
-      throw new Error('回调头 wechatpay-signature 不能为空');
+    if (!signature) {
+      throw new ValidationException('回调头 wechatpay-signature 不能为空');
     }
-    if (!headers['wechatpay-timestamp']) {
-      throw new Error('回调头 wechatpay-timestamp 不能为空');
+    if (!timestamp) {
+      throw new ValidationException('回调头 wechatpay-timestamp 不能为空');
     }
-    if (!headers['wechatpay-nonce']) {
-      throw new Error('回调头 wechatpay-nonce 不能为空');
+    if (!nonce) {
+      throw new ValidationException('回调头 wechatpay-nonce 不能为空');
     }
 
-    // 签名类型校验（缺失时使用默认值）
-    const signatureType = headers['wechatpay-signature-type'] ?? DEFAULT_SIGNATURE_TYPE;
+    if (signature.startsWith(SIGN_TEST_PREFIX)) {
+      throw new ValidationException('检测到微信支付验签探测请求（WECHATPAY/SIGNTEST/），已拒绝');
+    }
+
+    const signatureType = normalized['wechatpay-signature-type'] ?? DEFAULT_SIGNATURE_TYPE;
     if (!SUPPORTED_SIGNATURE_TYPES.has(signatureType)) {
-      throw new Error(`不支持的签名类型: ${signatureType}`);
+      throw new ValidationException(`不支持的签名类型: ${signatureType}`);
     }
 
-    const serialNo = headers['wechatpay-serial'];
     const publicKey = this.certificates.getPublicKey(serialNo);
     if (!publicKey) {
-      throw new Error(`未找到序列号为 ${serialNo} 的平台证书，请确保已配置平台证书`);
+      throw new ValidationException(`未找到序列号为 ${serialNo} 的平台证书，请确保已配置平台证书`);
     }
 
-    return verifySignature(
-      body,
-      headers['wechatpay-signature'],
-      headers['wechatpay-timestamp'],
-      headers['wechatpay-nonce'],
-      publicKey,
-    );
+    return verifySignature(body, signature, timestamp, nonce, publicKey);
   }
 
   /**
    * 解密回调通知中的业务数据
    *
-   * 使用 AES-256-GCM 算法和 API V3 密钥解密 resource.ciphertext。
+   * 使用 AES-256-GCM 算法和 API V3 密钥解密 `resource.ciphertext`。
    *
    * @param notification - 回调通知 JSON 对象
    * @returns 解密后的业务数据
-   * @throws 如果通知结构无效、算法不匹配或解密失败
+   * @throws MalformedMessageException 通知结构无效或解密后非 JSON 对象时
+   * @throws DecryptionException 算法不支持或 AES-256-GCM 解密失败时
    */
   decryptNotification<T = unknown>(notification: CallbackNotification): DecryptedCallback<T> {
-    const { resource } = notification;
+    const maybeNotification = notification as Partial<CallbackNotification> | null | undefined;
+    if (
+      !maybeNotification ||
+      typeof maybeNotification !== 'object' ||
+      !maybeNotification.resource
+    ) {
+      throw new MalformedMessageException('回调通知缺少 resource 字段');
+    }
+
+    const { resource } = maybeNotification;
 
     if (!resource.algorithm) {
-      throw new Error('回调通知 resource 缺少 algorithm 字段');
+      throw new MalformedMessageException('回调通知 resource 缺少 algorithm 字段');
     }
     if (!resource.ciphertext) {
-      throw new Error('回调通知 resource 缺少 ciphertext 字段');
+      throw new MalformedMessageException('回调通知 resource 缺少 ciphertext 字段');
     }
     if (!resource.nonce) {
-      throw new Error('回调通知 resource 缺少 nonce 字段');
+      throw new MalformedMessageException('回调通知 resource 缺少 nonce 字段');
     }
 
-    // 校验加密算法
     if (!SUPPORTED_ALGORITHMS.has(resource.algorithm)) {
-      throw new Error(`不支持的加密算法: ${resource.algorithm}`);
+      throw new DecryptionException(`不支持的加密算法: ${resource.algorithm}`);
     }
 
     const plaintext = this.aesGcmDecrypt(
       resource.ciphertext,
-      resource.associated_data,
+      resource.associated_data ?? '',
       resource.nonce,
     );
 
-    // 安全解析 JSON 并验证结果
     let parsed: unknown;
     try {
       parsed = JSON.parse(plaintext);
     } catch (error) {
-      throw new Error(
+      throw new MalformedMessageException(
         `回调数据 JSON 解析失败: ${error instanceof Error ? error.message : '未知错误'}`,
       );
     }
 
     if (parsed === null || parsed === undefined || typeof parsed !== 'object') {
-      throw new Error(`回调数据格式无效: 期望对象，实际为 ${typeof parsed}`);
+      throw new MalformedMessageException(`回调数据格式无效: 期望对象，实际为 ${typeof parsed}`);
     }
 
     const data = parsed as T;
@@ -195,22 +226,24 @@ export class CallbackHandler {
    * @returns 解密后的回调数据
    */
   process<T = unknown>(headers: CallbackHeaders, body: string): DecryptedCallback<T> {
-    // 1. 验证签名
     const valid = this.verifySignature(headers, body);
     if (!valid) {
-      throw new Error('回调通知签名验证失败');
+      throw new ValidationException('回调通知签名验证失败');
     }
 
-    // 2. 解析通知
-    const notification = JSON.parse(body) as CallbackNotification;
+    let notification: CallbackNotification;
+    try {
+      notification = JSON.parse(body) as CallbackNotification;
+    } catch (error) {
+      throw new MalformedMessageException(
+        `回调请求体 JSON 解析失败: ${error instanceof Error ? error.message : '未知错误'}`,
+      );
+    }
 
-    // 3. 解密数据
     return this.decryptNotification<T>(notification);
   }
 
-  /**
-   * 处理支付成功回调通知
-   */
+  /** 处理支付成功回调通知 */
   processTransactionCallback(
     headers: CallbackHeaders,
     body: string,
@@ -218,9 +251,7 @@ export class CallbackHandler {
     return this.process<TransactionCallbackData>(headers, body);
   }
 
-  /**
-   * 处理退款回调通知
-   */
+  /** 处理退款回调通知 */
   processRefundCallback(
     headers: CallbackHeaders,
     body: string,
@@ -230,7 +261,6 @@ export class CallbackHandler {
 
   /**
    * 处理分账动账回调通知
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4012289679
    */
   processProfitSharingCallback(
@@ -242,10 +272,6 @@ export class CallbackHandler {
 
   /**
    * 处理支付分用户确认订单回调通知
-   *
-   * 用户确认支付分订单后，微信支付会向商户发送此回调通知。
-   * event_type 为 PAYSCORE.USER_CONFIRM。
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4012587953
    */
   processPayScoreUserConfirmCallback(
@@ -257,10 +283,6 @@ export class CallbackHandler {
 
   /**
    * 处理支付分支付成功回调通知
-   *
-   * 支付分订单扣款成功后，微信支付会向商户发送此回调通知。
-   * event_type 为 PAYSCORE.USER_PAID。
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4012587960
    */
   processPayScoreUserPaidCallback(
@@ -272,10 +294,6 @@ export class CallbackHandler {
 
   /**
    * 处理停车入场状态变更回调通知
-   *
-   * 场内车牌状态发生变化后，微信支付通过此回调通知商户。
-   * 例如用户开通/暂停支付分停车服务、用户移除车牌等。
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4012284177
    */
   processParkingEntryStatusCallback(
@@ -287,11 +305,6 @@ export class CallbackHandler {
 
   /**
    * 处理停车订单支付结果回调通知
-   *
-   * 扣费受理后，微信支付异步扣款完成时会发送此回调通知。
-   * event_type 为 TRANSACTION.SUCCESS（支付成功）、TRANSACTION.FAIL（支付失败）
-   * 或 TRANSACTION.PAY_BACK（还款）。
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4012284311
    */
   processParkingTransactionCallback(
@@ -303,11 +316,6 @@ export class CallbackHandler {
 
   /**
    * 处理停车退款结果回调通知
-   *
-   * 退款完成后，微信支付会向商户发送此回调通知。
-   * event_type 为 REFUND.SUCCESS（退款成功）、REFUND.ABNORMAL（退款异常）
-   * 或 REFUND.CLOSED（退款关闭）。
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4012083103
    */
   processParkingRefundCallback(
@@ -319,10 +327,6 @@ export class CallbackHandler {
 
   /**
    * 处理代金券核销事件回调通知
-   *
-   * 用户使用券后，微信会把相关核销券信息发送给商户。
-   * event_type 为 COUPON.USE。
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4012285250
    */
   processCouponUseCallback(
@@ -334,10 +338,6 @@ export class CallbackHandler {
 
   /**
    * 处理合单支付成功回调通知
-   *
-   * 合单支付成功后，微信支付会向商户发送此回调通知。
-   * event_type 为 TRANSACTION.SUCCESS。
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4013421231
    */
   processCombineTransactionCallback(
@@ -349,10 +349,6 @@ export class CallbackHandler {
 
   /**
    * 处理商家转账状态变更回调通知
-   *
-   * 转账单据状态变更后，微信支付会向商户发送此回调通知。
-   * 包括转账成功、转账失败、已撤销等状态变更。
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4012712115
    */
   processMerchantTransferCallback(
@@ -364,10 +360,6 @@ export class CallbackHandler {
 
   /**
    * 处理免确认收款授权变更回调通知
-   *
-   * 用户确认授权或解除授权后，微信支付会向商户发送此回调通知。
-   * 包括授权生效（TAKING_EFFECT）和授权关闭（CLOSED）等状态变更。
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4014512908
    */
   processMerchantTransferAuthorizationCallback(
@@ -379,11 +371,6 @@ export class CallbackHandler {
 
   /**
    * 处理支付分退款结果回调通知
-   *
-   * 支付分订单退款完成后，微信支付会向商户发送此回调通知。
-   * event_type 为 REFUND.SUCCESS（退款成功）、REFUND.ABNORMAL（退款异常）
-   * 或 REFUND.CLOSED（退款关闭）。
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4012587976
    */
   processPayScoreRefundCallback(
@@ -395,10 +382,6 @@ export class CallbackHandler {
 
   /**
    * 处理消费者投诉通知回调
-   *
-   * 用户提交投诉、用户撤诉、用户确认投诉已处理完成时，
-   * 微信支付会通过此回调通知商户。
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4012289719
    */
   processComplaintCallback(
@@ -410,10 +393,6 @@ export class CallbackHandler {
 
   /**
    * 处理医保支付成功回调通知
-   *
-   * 医保自费混合订单支付成功后，微信支付会向商户发送此回调通知。
-   * event_type 为 MED_INS.SUCCESS。
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4016781502
    */
   processMedInsSuccessCallback(
@@ -425,10 +404,6 @@ export class CallbackHandler {
 
   /**
    * 处理医保退款回调通知
-   *
-   * 医保订单退款完成后，微信支付会向商户发送此回调通知。
-   * event_type 为 MED_INS.REFUND.SUCCESS、MED_INS.REFUND.ABNORMAL 或 MED_INS.REFUND.CLOSED。
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4016781502
    */
   processMedInsRefundCallback(
@@ -440,10 +415,6 @@ export class CallbackHandler {
 
   /**
    * 处理商圈会员积分服务授权结果回调通知
-   *
-   * 用户在小程序内授权/解除授权商圈积分服务后，微信支付会向商户发送此回调通知。
-   * event_type 为 BUSINESS_CIRCLE.USER_AUTHORIZE 或 BUSINESS_CIRCLE.USER_DEAUTHORIZE。
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4012285836
    */
   processBusinessCircleAuthorizeCallback(
@@ -455,10 +426,6 @@ export class CallbackHandler {
 
   /**
    * 处理商圈会员场内支付结果回调通知
-   *
-   * 用户在商圈内支付成功后，微信支付会向商户发送此回调通知。
-   * event_type 为 TRANSACTION.SUCCESS。
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4012285856
    */
   processBusinessCircleTransactionCallback(
@@ -470,10 +437,6 @@ export class CallbackHandler {
 
   /**
    * 处理商圈会员场内退款结果回调通知
-   *
-   * 商圈内交易退款完成后，微信支付会向商户发送此回调通知。
-   * event_type 为 REFUND.SUCCESS、REFUND.ABNORMAL 或 REFUND.CLOSED。
-   *
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4012285869
    */
   processBusinessCircleRefundCallback(
@@ -485,41 +448,50 @@ export class CallbackHandler {
 
   /**
    * AES-256-GCM 解密
-   *
-   * @param ciphertext - Base64 编码的密文
-   * @param associatedData - 附加数据（用于 AEAD 认证）
-   * @param nonce - 随机串
-   * @returns 解密后的明文字符串
-   * @throws 如果密文格式无效或解密失败
    */
   private aesGcmDecrypt(ciphertext: string, associatedData: string, nonce: string): string {
     if (!ciphertext) {
-      throw new Error('密文(ciphertext)不能为空');
+      throw new DecryptionException('密文(ciphertext)不能为空');
     }
     if (!nonce) {
-      throw new Error('随机串(nonce)不能为空');
-    }
-    if (this.apiV3Key.length !== 32) {
-      throw new Error('APIv3 密钥无效，长度必须为 32 个字节');
+      throw new DecryptionException('随机串(nonce)不能为空');
     }
 
-    const key = Buffer.from(this.apiV3Key, 'utf-8');
+    const key = Buffer.from(this.#apiV3Key, 'utf-8');
+    if (key.length !== 32) {
+      throw new DecryptionException('APIv3 密钥无效，UTF-8 字节长度必须为 32 个字节');
+    }
+
     const ciphertextBuffer = Buffer.from(ciphertext, 'base64');
-
     if (ciphertextBuffer.length <= 16) {
-      throw new Error('密文长度无效，必须大于 16 字节（含 AuthTag）');
+      throw new DecryptionException('密文长度无效，必须大于 16 字节（含 AuthTag）');
     }
 
-    const authTag = ciphertextBuffer.subarray(-16);
-    const encryptedData = ciphertextBuffer.subarray(0, -16);
+    try {
+      const authTag = ciphertextBuffer.subarray(-16);
+      const encryptedData = ciphertextBuffer.subarray(0, -16);
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(nonce, 'utf-8'));
 
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(nonce, 'utf-8'));
+      decipher.setAuthTag(authTag);
+      decipher.setAAD(Buffer.from(associatedData, 'utf-8'));
 
-    decipher.setAuthTag(authTag);
-    decipher.setAAD(Buffer.from(associatedData, 'utf-8'));
+      const decrypted = Buffer.concat([decipher.update(encryptedData), decipher.final()]);
+      return decrypted.toString('utf-8');
+    } catch (error) {
+      throw new DecryptionException(
+        `回调数据 AES-256-GCM 解密失败: ${error instanceof Error ? error.message : '未知错误'}`,
+      );
+    }
+  }
 
-    const decrypted = Buffer.concat([decipher.update(encryptedData), decipher.final()]);
+  /** 安全序列化，隐藏 APIv3 密钥 */
+  toJSON(): Record<string, unknown> {
+    return {
+      certificates: this.certificates.toJSON(),
+    };
+  }
 
-    return decrypted.toString('utf-8');
+  [util.inspect.custom](): Record<string, unknown> {
+    return this.toJSON();
   }
 }

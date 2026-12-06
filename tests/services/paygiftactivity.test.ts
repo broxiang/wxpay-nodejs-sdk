@@ -28,20 +28,27 @@ describe('PayGiftActivityService', () => {
     service = new PayGiftActivityService(mockClient as unknown as WxPayClient);
   });
 
-  // ============= create =============
-
   describe('create', () => {
     it('should create a pay gift activity', async () => {
-      const request: CreatePayGiftActivityRequest = {
-        out_request_no: 'ACT20240115000001',
-        activity_name: '满100送10元券',
-        merchant_id: '1900000100',
-        begin_time: '2024-01-15T00:00:00+08:00',
-        end_time: '2024-02-15T23:59:59+08:00',
-        award_type: 'COUPON',
-        stock_id: '1234567890',
-        payment_minimum: 10000,
-      };
+      const request = {
+        activity_base_info: {
+          activity_name: '满100送10元券',
+          activity_second_title: '全场满额送',
+          merchant_logo_url: 'https://example.com/logo.png',
+          background_color: 'COLOR010',
+          begin_time: '2024-01-15T00:00:00+08:00',
+          end_time: '2024-02-15T23:59:59+08:00',
+          out_request_no: 'ACT20240115000001',
+          delivery_purpose: 'OFF_LINE_PAY',
+        },
+        award_send_rule: {
+          transaction_amount_minimum: 10000,
+          send_content: 'SINGLE_COUPON',
+          award_type: 'BUSIFAVOR',
+          award_list: [{ stock_id: '1234567890' }],
+          merchant_option: 'IN_SEVICE_COUPON_MERCHANT',
+        },
+      } as unknown as CreatePayGiftActivityRequest;
 
       mockClient.post.mockResolvedValue({
         status: 200,
@@ -63,8 +70,6 @@ describe('PayGiftActivityService', () => {
     });
   });
 
-  // ============= get =============
-
   describe('get', () => {
     it('should get activity detail', async () => {
       mockClient.get.mockResolvedValue({
@@ -72,8 +77,7 @@ describe('PayGiftActivityService', () => {
         headers: {},
         data: {
           activity_id: 'ACT001',
-          activity_name: '满100送10元券',
-          activity_state: 'PENDING',
+          activity_status: 'ACT_STATUS_UNKNOWN',
         },
       });
 
@@ -85,8 +89,6 @@ describe('PayGiftActivityService', () => {
       expect(result.data.activity_id).toBe('ACT001');
     });
   });
-
-  // ============= list =============
 
   describe('list', () => {
     it('should list activities with parameters', async () => {
@@ -135,14 +137,12 @@ describe('PayGiftActivityService', () => {
     });
   });
 
-  // ============= terminate =============
-
   describe('terminate', () => {
     it('should terminate an activity', async () => {
       mockClient.post.mockResolvedValue({
-        status: 204,
+        status: 200,
         headers: {},
-        data: undefined,
+        data: { terminate_time: '2024-01-16T10:00:00+08:00', activity_id: 'ACT001' },
       });
 
       const result = await service.terminate('ACT001');
@@ -150,14 +150,12 @@ describe('PayGiftActivityService', () => {
       expect(mockClient.post).toHaveBeenCalledWith(
         '/v3/marketing/paygiftactivity/activities/ACT001/terminate',
       );
-      expect(result.status).toBe(204);
+      expect(result.status).toBe(200);
     });
   });
 
-  // ============= getMerchants =============
-
   describe('getMerchants', () => {
-    it('should get activity merchants', async () => {
+    it('should get activity merchants via official /merchants endpoint', async () => {
       mockClient.get.mockResolvedValue({
         status: 200,
         headers: {},
@@ -166,55 +164,57 @@ describe('PayGiftActivityService', () => {
         },
       });
 
-      const result = await service.getMerchants('ACT001');
+      const result = await service.getMerchants('ACT001', { offset: 0, limit: 20 });
 
       expect(mockClient.get).toHaveBeenCalledWith(
-        '/v3/marketing/paygiftactivity/activities/ACT001/merchant',
+        '/v3/marketing/paygiftactivity/activities/ACT001/merchants',
+        { offset: 0, limit: 20 },
       );
       expect(result.data.merchant_id_list).toHaveLength(2);
     });
   });
 
-  // ============= addMerchant =============
-
   describe('addMerchant', () => {
-    it('should add merchant to activity', async () => {
+    it('should add merchants via official POST /merchants/add endpoint', async () => {
       mockClient.post.mockResolvedValue({
-        status: 204,
+        status: 200,
         headers: {},
-        data: undefined,
+        data: { activity_id: 'ACT001', add_time: '2024-01-16T10:00:00+08:00' },
       });
 
-      const result = await service.addMerchant('ACT001', ['1900000102']);
+      const result = await service.addMerchant('ACT001', {
+        merchant_id_list: ['1900000102'],
+        add_request_no: 'ADD_REQ_001',
+      });
 
       expect(mockClient.post).toHaveBeenCalledWith(
-        '/v3/marketing/paygiftactivity/activities/ACT001/merchant',
-        { merchant_id_list: ['1900000102'] },
+        '/v3/marketing/paygiftactivity/activities/ACT001/merchants/add',
+        { merchant_id_list: ['1900000102'], add_request_no: 'ADD_REQ_001' },
       );
-      expect(result.status).toBe(204);
+      expect(result.data.activity_id).toBe('ACT001');
     });
   });
-
-  // ============= deleteMerchant =============
 
   describe('deleteMerchant', () => {
-    it('should delete merchant from activity', async () => {
-      mockClient.delete.mockResolvedValue({
-        status: 204,
+    it('should delete merchants via official POST /merchants/delete endpoint', async () => {
+      mockClient.post.mockResolvedValue({
+        status: 200,
         headers: {},
-        data: undefined,
+        data: { activity_id: 'ACT001', delete_time: '2024-01-16T10:05:00+08:00' },
       });
 
-      const result = await service.deleteMerchant('ACT001', '1900000102');
+      const result = await service.deleteMerchant('ACT001', {
+        merchant_id_list: ['1900000102'],
+        delete_request_no: 'DEL_REQ_001',
+      });
 
-      expect(mockClient.delete).toHaveBeenCalledWith(
-        '/v3/marketing/paygiftactivity/activities/ACT001/merchant/1900000102',
+      expect(mockClient.post).toHaveBeenCalledWith(
+        '/v3/marketing/paygiftactivity/activities/ACT001/merchants/delete',
+        { merchant_id_list: ['1900000102'], delete_request_no: 'DEL_REQ_001' },
       );
-      expect(result.status).toBe(204);
+      expect(result.data.activity_id).toBe('ACT001');
     });
   });
-
-  // ============= getGoods =============
 
   describe('getGoods', () => {
     it('should get activity goods list', async () => {
@@ -222,7 +222,7 @@ describe('PayGiftActivityService', () => {
         status: 200,
         headers: {},
         data: {
-          goods_list: [{ goods_id: 'GOODS001', goods_name: '测试商品' }],
+          goods_tag_list: ['GOODS001'],
         },
       });
 
@@ -230,8 +230,9 @@ describe('PayGiftActivityService', () => {
 
       expect(mockClient.get).toHaveBeenCalledWith(
         '/v3/marketing/paygiftactivity/activities/ACT001/goods',
+        undefined,
       );
-      expect(result.data.goods_list).toHaveLength(1);
+      expect(result.data.goods_tag_list).toHaveLength(1);
     });
   });
 });

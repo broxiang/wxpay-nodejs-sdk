@@ -26,6 +26,7 @@ import type {
   SetCouponCallbackResponse,
 } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /**
  * 代金券服务
@@ -81,7 +82,7 @@ export class CouponService {
     request: ActivateCouponStockRequest,
   ): Promise<WxPayResponse<ActivateCouponStockResponse>> {
     return this.client.post<ActivateCouponStockResponse>(
-      `/v3/marketing/favor/stocks/${stockId}/start`,
+      `/v3/marketing/favor/stocks/${encodePathSegment(stockId)}/start`,
       request,
     );
   }
@@ -102,7 +103,7 @@ export class CouponService {
     request: PauseCouponStockRequest,
   ): Promise<WxPayResponse<PauseCouponStockResponse>> {
     return this.client.post<PauseCouponStockResponse>(
-      `/v3/marketing/favor/stocks/${stockId}/pause`,
+      `/v3/marketing/favor/stocks/${encodePathSegment(stockId)}/pause`,
       request,
     );
   }
@@ -123,7 +124,7 @@ export class CouponService {
     request: RestartCouponStockRequest,
   ): Promise<WxPayResponse<RestartCouponStockResponse>> {
     return this.client.post<RestartCouponStockResponse>(
-      `/v3/marketing/favor/stocks/${stockId}/restart`,
+      `/v3/marketing/favor/stocks/${encodePathSegment(stockId)}/restart`,
       request,
     );
   }
@@ -146,7 +147,7 @@ export class CouponService {
     request: SendCouponRequest,
   ): Promise<WxPayResponse<SendCouponResponse>> {
     return this.client.post<SendCouponResponse>(
-      `/v3/marketing/favor/users/${openid}/coupons`,
+      `/v3/marketing/favor/users/${encodePathSegment(openid)}/coupons`,
       request,
     );
   }
@@ -180,7 +181,10 @@ export class CouponService {
     stockId: string,
     params: { stock_creator_mchid: string },
   ): Promise<WxPayResponse<CouponStockItem>> {
-    return this.client.get<CouponStockItem>(`/v3/marketing/favor/stocks/${stockId}`, params);
+    return this.client.get<CouponStockItem>(
+      `/v3/marketing/favor/stocks/${encodePathSegment(stockId)}`,
+      params,
+    );
   }
 
   /**
@@ -201,7 +205,7 @@ export class CouponService {
     params: QueryCouponDetailParams,
   ): Promise<WxPayResponse<QueryCouponDetailResponse>> {
     return this.client.get<QueryCouponDetailResponse>(
-      `/v3/marketing/favor/users/${openid}/coupons/${couponId}`,
+      `/v3/marketing/favor/users/${encodePathSegment(openid)}/coupons/${encodePathSegment(couponId)}`,
       params,
     );
   }
@@ -221,7 +225,7 @@ export class CouponService {
     params: QueryCouponStockMerchantsParams,
   ): Promise<WxPayResponse<QueryCouponStockMerchantsResponse>> {
     return this.client.get<QueryCouponStockMerchantsResponse>(
-      `/v3/marketing/favor/stocks/${stockId}/merchants`,
+      `/v3/marketing/favor/stocks/${encodePathSegment(stockId)}/merchants`,
       params,
     );
   }
@@ -241,7 +245,7 @@ export class CouponService {
     params: QueryCouponStockItemsParams,
   ): Promise<WxPayResponse<QueryCouponStockItemsResponse>> {
     return this.client.get<QueryCouponStockItemsResponse>(
-      `/v3/marketing/favor/stocks/${stockId}/items`,
+      `/v3/marketing/favor/stocks/${encodePathSegment(stockId)}/items`,
       params,
     );
   }
@@ -264,7 +268,7 @@ export class CouponService {
     params: QueryUserCouponsParams,
   ): Promise<WxPayResponse<QueryUserCouponsResponse>> {
     return this.client.get<QueryUserCouponsResponse>(
-      `/v3/marketing/favor/users/${openid}/coupons`,
+      `/v3/marketing/favor/users/${encodePathSegment(openid)}/coupons`,
       params,
     );
   }
@@ -283,7 +287,7 @@ export class CouponService {
    */
   async downloadUseFlow(stockId: string): Promise<WxPayResponse<DownloadCouponStockFlowResponse>> {
     return this.client.get<DownloadCouponStockFlowResponse>(
-      `/v3/marketing/favor/stocks/${stockId}/use-flow`,
+      `/v3/marketing/favor/stocks/${encodePathSegment(stockId)}/use-flow`,
     );
   }
 
@@ -301,7 +305,7 @@ export class CouponService {
     stockId: string,
   ): Promise<WxPayResponse<DownloadCouponStockFlowResponse>> {
     return this.client.get<DownloadCouponStockFlowResponse>(
-      `/v3/marketing/favor/stocks/${stockId}/refund-flow`,
+      `/v3/marketing/favor/stocks/${encodePathSegment(stockId)}/refund-flow`,
     );
   }
 

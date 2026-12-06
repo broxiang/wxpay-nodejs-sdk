@@ -8,6 +8,8 @@ import type {
   JsapiBridgeConfig,
 } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
+import { ValidationException } from '../utils/exceptions.js';
 import { buildJsapiBridgeConfig } from './bridge.js';
 
 /**
@@ -58,8 +60,11 @@ export class PartnerJsapiService {
   async queryOrderByOutTradeNo(
     params: PartnerQueryOrderParams,
   ): Promise<WxPayResponse<PartnerQueryOrderResponse>> {
+    if (!params.out_trade_no) {
+      throw new ValidationException('查询订单需要提供 out_trade_no');
+    }
     return this.client.get<PartnerQueryOrderResponse>(
-      `/v3/pay/partner/transactions/out-trade-no/${params.out_trade_no}`,
+      `/v3/pay/partner/transactions/out-trade-no/${encodePathSegment(params.out_trade_no)}`,
       { sp_mchid: params.sp_mchid, sub_mchid: params.sub_mchid },
     );
   }
@@ -75,8 +80,11 @@ export class PartnerJsapiService {
   async queryOrderByTransactionId(
     params: PartnerQueryOrderParams,
   ): Promise<WxPayResponse<PartnerQueryOrderResponse>> {
+    if (!params.transaction_id) {
+      throw new ValidationException('查询订单需要提供 transaction_id');
+    }
     return this.client.get<PartnerQueryOrderResponse>(
-      `/v3/pay/partner/transactions/id/${params.transaction_id}`,
+      `/v3/pay/partner/transactions/id/${encodePathSegment(params.transaction_id)}`,
       { sp_mchid: params.sp_mchid, sub_mchid: params.sub_mchid },
     );
   }
@@ -93,7 +101,7 @@ export class PartnerJsapiService {
    */
   async closeOrder(outTradeNo: string, request: PartnerCloseOrderRequest): Promise<WxPayResponse> {
     return this.client.post(
-      `/v3/pay/partner/transactions/out-trade-no/${outTradeNo}/close`,
+      `/v3/pay/partner/transactions/out-trade-no/${encodePathSegment(outTradeNo)}/close`,
       request,
     );
   }
@@ -103,6 +111,7 @@ export class PartnerJsapiService {
    *
    * 封装了下单和调起支付参数生成两个步骤，一次调用即可获得
    * prepay_id 和前端 WeixinJSBridge.invoke() 所需的全部参数。
+   * 当下单指定 `sub_appid` 时，按微信支付官方规范优先使用 `sub_appid` 参与调起签名。
    *
    * @param request - 下单请求参数
    * @param privateKey - 商户私钥，用于生成调起支付签名
@@ -114,7 +123,7 @@ export class PartnerJsapiService {
   ): Promise<WxPayResponse<CreatePartnerJsapiOrderResponse> & { bridgeConfig: JsapiBridgeConfig }> {
     const response = await this.createOrder(request);
     const bridgeConfig = buildJsapiBridgeConfig(
-      request.sp_appid,
+      request.sub_appid ?? request.sp_appid,
       response.data.prepay_id,
       privateKey,
     );

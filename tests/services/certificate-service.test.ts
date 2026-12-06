@@ -73,12 +73,45 @@ describe('CertificateService', () => {
       });
 
       const result = await service.downloadCertificates();
-      expect(mockClient.get).toHaveBeenCalledWith('/v3/certificates');
+      expect(mockClient.get).toHaveBeenCalledWith('/v3/certificates', undefined, {
+        skipVerification: true,
+      });
       expect(result.data).toHaveLength(1);
       expect(result.data[0].serialNo).toBe('CERT_SERIAL_001');
       expect(result.data[0].certificatePem).toBe(fakePem);
       expect(result.data[0].effectiveTime).toBe('2024-01-01T00:00:00+08:00');
       expect(result.data[0].expireTime).toBe('2029-01-01T00:00:00+08:00');
+    });
+
+    it('should download and decrypt official snake_case /v3/certificates payload', async () => {
+      const fakePem = '-----BEGIN CERTIFICATE-----\nSNAKE_CASE_CERT\n-----END CERTIFICATE-----';
+      const encrypted = encryptCertificate(fakePem, apiV3Key);
+
+      mockClient.get.mockResolvedValue({
+        status: 200,
+        headers: {},
+        data: {
+          data: [
+            {
+              serial_no: 'OFFICIAL_SERIAL_001',
+              effective_time: '2025-01-01T00:00:00+08:00',
+              expire_time: '2030-01-01T00:00:00+08:00',
+              encrypt_certificate: {
+                algorithm: encrypted.algorithm,
+                nonce: encrypted.nonce,
+                associated_data: encrypted.associatedData,
+                ciphertext: encrypted.ciphertext,
+              },
+            },
+          ],
+        },
+      });
+
+      const result = await service.downloadCertificates();
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0].serialNo).toBe('OFFICIAL_SERIAL_001');
+      expect(result.data[0].certificatePem).toBe(fakePem);
+      expect(JSON.stringify(service)).not.toContain(apiV3Key);
     });
 
     it('should download multiple certificates', async () => {

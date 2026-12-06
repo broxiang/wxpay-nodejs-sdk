@@ -149,7 +149,10 @@ describe('MedInsService', () => {
 
       const result = await service.queryByMixTradeNo('MED20240115000001');
 
-      expect(mockClient.get).toHaveBeenCalledWith('/v3/med-ins/orders/MED20240115000001');
+      expect(mockClient.get).toHaveBeenCalledWith(
+        '/v3/med-ins/orders/mix-trade-no/MED20240115000001',
+        undefined,
+      );
       expect(result.data.trade_state).toBe('SUCCESS');
     });
 
@@ -188,6 +191,7 @@ describe('MedInsService', () => {
 
       expect(mockClient.get).toHaveBeenCalledWith(
         '/v3/med-ins/orders/out-trade-no/MED20240115000001',
+        undefined,
       );
       expect(result.data.trade_state).toBe('SUCCESS');
     });
@@ -206,6 +210,30 @@ describe('MedInsService', () => {
       const result = await service.queryByOutTradeNo('MED20240115000003');
 
       expect(result.data.trade_state).toBe('CLOSED');
+    });
+  });
+
+  // ============= notifyRefund =============
+
+  describe('notifyRefund', () => {
+    it('should notify medical insurance refund result', async () => {
+      mockClient.post.mockResolvedValue({
+        status: 200,
+        headers: {},
+        data: { status: 'OK' },
+      });
+
+      const request = {
+        mix_trade_no: 'MED20240115000001',
+        out_refund_no: 'REFUND001',
+        med_refund_total_fee: 700,
+        med_refund_gov_fee: 500,
+        med_refund_self_fee: 200,
+      };
+      const result = await service.notifyRefund(request);
+
+      expect(mockClient.post).toHaveBeenCalledWith('/v3/med-ins/refunds/notify', request);
+      expect(result.status).toBe(200);
     });
   });
 });

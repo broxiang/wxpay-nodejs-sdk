@@ -7,7 +7,6 @@ import {
 } from '../src/services/bridge.js';
 
 describe('APP Bridge', () => {
-  // Generate a real RSA key pair for testing
   const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', {
     modulusLength: 2048,
     publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -15,7 +14,7 @@ describe('APP Bridge', () => {
   });
 
   describe('generateAppPaySign', () => {
-    it('should generate a valid base64 RSA-SHA256 signature', () => {
+    it('should generate a valid base64 RSA-SHA256 signature using raw prepayId (official spec 4012365340)', () => {
       const appId = 'wx1234567890abcdef';
       const timeStamp = '1628755080';
       const nonceStr = 'abc123def456';
@@ -26,8 +25,8 @@ describe('APP Bridge', () => {
       expect(sign).toBeTruthy();
       expect(typeof sign).toBe('string');
 
-      // Verify the signature: appId\ntimeStamp\nnonceStr\nprepay_id=<prepayId>\n
-      const expectedSignString = `${appId}\n${timeStamp}\n${nonceStr}\nprepay_id=${prepayId}\n`;
+      // 官方规范：APP 调起支付第4行直接为 prepayId，不含 prepay_id= 前缀
+      const expectedSignString = `${appId}\n${timeStamp}\n${nonceStr}\n${prepayId}\n`;
       const verifier = crypto.createVerify('RSA-SHA256');
       verifier.update(expectedSignString);
       verifier.end();
@@ -41,9 +40,7 @@ describe('APP Bridge', () => {
       expect(sign1).not.toBe(sign2);
     });
 
-    it('should produce the same signature format as generatePaySign for identical sign string', () => {
-      // Both APP and JSAPI use the same sign string format:
-      // appId\ntimeStamp\nnonceStr\nprepay_id=<prepayId>\n
+    it('should differ from generatePaySign because JSAPI prefixes prepay_id= while APP uses raw prepayId', () => {
       const appId = 'wx1234567890abcdef';
       const timeStamp = '1628755080';
       const nonceStr = 'abc123def456';
@@ -52,13 +49,12 @@ describe('APP Bridge', () => {
       const appSign = generateAppPaySign(appId, timeStamp, nonceStr, prepayId, privateKey);
       const jsapiSign = generatePaySign(appId, timeStamp, nonceStr, prepayId, privateKey);
 
-      // Same inputs + same sign string = same signature
-      expect(appSign).toBe(jsapiSign);
+      expect(appSign).not.toBe(jsapiSign);
     });
   });
 
   describe('buildAppBridgeConfig', () => {
-    it('should return a complete APP bridge config', () => {
+    it('should return a complete APP bridge config with official RSA-SHA256 signature', () => {
       const appId = 'wx1234567890abcdef';
       const partnerId = '1900000100';
       const prepayId = 'wx201410272009395522657a690389285100';
@@ -73,12 +69,11 @@ describe('APP Bridge', () => {
       expect(config.nonceStr).toHaveLength(32);
       expect(config.sign).toBeTruthy();
 
-      // Verify the signature is valid
       const expectedSignString = [
         config.appId,
         config.timeStamp,
         config.nonceStr,
-        `prepay_id=${prepayId}`,
+        prepayId,
         '',
       ].join('\n');
       const verifier = crypto.createVerify('RSA-SHA256');

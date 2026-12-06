@@ -1,16 +1,23 @@
-import type { WxPayResponse } from '../types/index.js';
+import type {
+  WxPayResponse,
+  EtcPreopenRequest,
+  EtcHighwayTransactionRequest,
+} from '../types/index.js';
 import type { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /**
- * 刷码乘车服务
+ * 智慧交通 / ETC 授权代扣服务（Vehicle ETC）
  *
- * 提供公共出行平台代扣服务 API 封装，包括：
- * - 开通用户服务
- * - 查询用户服务状态
- * - 扣费受理
- * - 查询扣费订单
+ * 严格遵循微信支付车主服务 ETC 授权与高速扣费官方 API v3 规范：
+ * - 预开通用户 ETC 扣费：`POST /v3/vehicle/etc/preopen`
+ * - 查询用户 ETC 签约状态：`GET /v3/vehicle/etc/users/{openid}/contracts`
+ * - 通过签约协议号查询 ETC 签约：`GET /v3/vehicle/etc/contracts/{contract_id}`
+ * - 高速场景商户扣款：`POST /v3/vehicle/etc/transactions/highway`
+ * - 商户订单号查单：`GET /v3/vehicle/etc/transactions/out-trade-no/{out_trade_no}`
+ * - 微信订单号查单：`GET /v3/vehicle/etc/transactions/id/{transaction_id}`
  *
- * @see https://pay.weixin.qq.com/doc/v3/merchant/4012647399
+ * @see https://pay.weixin.qq.com/doc/v3/merchant/4012062524
  */
 export class ScanAndRideService {
   private readonly client: WxPayClient;
@@ -20,73 +27,64 @@ export class ScanAndRideService {
   }
 
   /**
-   * 开通用户服务
-   *
-   * 用户授权开通刷码乘车服务。
-   *
-   * @param request - 开通服务请求参数
-   * @returns 开通结果
+   * 预开通用户 ETC 扣费
    */
-  async createUserService(request: {
-    appid: string;
-    sub_mchid: string;
-    out_request_no: string;
-    openid: string;
-    service_id: string;
-  }): Promise<WxPayResponse<Record<string, unknown>>> {
-    return this.client.post('/v3/qrcode/user-services', request);
+  async preopen(request: EtcPreopenRequest): Promise<WxPayResponse<Record<string, unknown>>> {
+    return this.client.post('/v3/vehicle/etc/preopen', request);
   }
 
   /**
-   * 查询用户服务状态
-   *
-   * 查询用户是否已开通刷码乘车服务。
-   *
-   * @param outRequestNo - 商户请求号
-   * @param params - 查询参数
-   * @returns 用户服务状态
+   * 通过用户 openid 查询 ETC 签约状态
    */
-  async queryUserService(
-    outRequestNo: string,
-    params: { sub_mchid: string; service_id: string },
+  async queryUserContracts(
+    openid: string,
+    params: { plan_id: string; plate_number?: string; sub_mchid?: string },
   ): Promise<WxPayResponse<Record<string, unknown>>> {
-    return this.client.get(`/v3/qrcode/user-services/out-request-no/${outRequestNo}`, params);
+    return this.client.get(`/v3/vehicle/etc/users/${encodePathSegment(openid)}/contracts`, params);
   }
 
   /**
-   * 扣费受理
-   *
-   * 发起刷码乘车扣费请求。
-   *
-   * @param request - 扣费请求参数
-   * @returns 扣费受理结果
+   * 通过商户 ETC 绑定签约号查询签约状态
    */
-  async createTransaction(request: {
-    appid: string;
-    sub_mchid: string;
-    out_trade_no: string;
-    description: string;
-    notify_url: string;
-    amount: { total: number; currency?: string };
-    openid: string;
-    service_id: string;
-  }): Promise<WxPayResponse<Record<string, unknown>>> {
-    return this.client.post('/v3/qrcode/transactions', request);
+  async queryContract(
+    contractId: string,
+    params?: { sub_mchid?: string },
+  ): Promise<WxPayResponse<Record<string, unknown>>> {
+    return this.client.get(`/v3/vehicle/etc/contracts/${encodePathSegment(contractId)}`, params);
   }
 
   /**
-   * 查询扣费订单
-   *
-   * 根据商户订单号查询扣费订单状态。
-   *
-   * @param outTradeNo - 商户订单号
-   * @param params - 查询参数
-   * @returns 订单信息
+   * 高速场景商户扣款
    */
-  async queryTransaction(
+  async createHighwayTransaction(
+    request: EtcHighwayTransactionRequest,
+  ): Promise<WxPayResponse<Record<string, unknown>>> {
+    return this.client.post('/v3/vehicle/etc/transactions/highway', request);
+  }
+
+  /**
+   * 通过商户订单号查询 ETC 扣费订单
+   */
+  async queryTransactionByOutTradeNo(
     outTradeNo: string,
-    params: { sub_mchid: string },
+    params?: { sub_mchid?: string },
   ): Promise<WxPayResponse<Record<string, unknown>>> {
-    return this.client.get(`/v3/qrcode/transactions/out-trade-no/${outTradeNo}`, params);
+    return this.client.get(
+      `/v3/vehicle/etc/transactions/out-trade-no/${encodePathSegment(outTradeNo)}`,
+      params,
+    );
+  }
+
+  /**
+   * 通过微信支付订单号查询 ETC 扣费订单
+   */
+  async queryTransactionById(
+    transactionId: string,
+    params?: { sub_mchid?: string },
+  ): Promise<WxPayResponse<Record<string, unknown>>> {
+    return this.client.get(
+      `/v3/vehicle/etc/transactions/id/${encodePathSegment(transactionId)}`,
+      params,
+    );
   }
 }

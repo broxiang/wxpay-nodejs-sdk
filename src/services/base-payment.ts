@@ -15,6 +15,7 @@ import type {
   FundFlowBillResponse,
 } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /**
  * 基础支付服务抽象类
@@ -48,9 +49,12 @@ export abstract class BasePaymentService {
    * 通过商户订单号查询订单
    */
   async queryOrderByOutTradeNo(outTradeNo: string): Promise<WxPayResponse<QueryOrderResponse>> {
-    return this.client.get<QueryOrderResponse>(`/v3/pay/transactions/out-trade-no/${outTradeNo}`, {
-      mchid: this.client.mchid,
-    });
+    return this.client.get<QueryOrderResponse>(
+      `/v3/pay/transactions/out-trade-no/${encodePathSegment(outTradeNo)}`,
+      {
+        mchid: this.client.mchid,
+      },
+    );
   }
 
   /**
@@ -59,9 +63,12 @@ export abstract class BasePaymentService {
   async queryOrderByTransactionId(
     transactionId: string,
   ): Promise<WxPayResponse<QueryOrderResponse>> {
-    return this.client.get<QueryOrderResponse>(`/v3/pay/transactions/id/${transactionId}`, {
-      mchid: this.client.mchid,
-    });
+    return this.client.get<QueryOrderResponse>(
+      `/v3/pay/transactions/id/${encodePathSegment(transactionId)}`,
+      {
+        mchid: this.client.mchid,
+      },
+    );
   }
 
   /**
@@ -70,7 +77,10 @@ export abstract class BasePaymentService {
    * 对于未支付的订单，商户可通过此接口关闭订单。
    */
   async closeOrder(outTradeNo: string, request: CloseOrderRequest): Promise<WxPayResponse> {
-    return this.client.post(`/v3/pay/transactions/out-trade-no/${outTradeNo}/close`, request);
+    return this.client.post(
+      `/v3/pay/transactions/out-trade-no/${encodePathSegment(outTradeNo)}/close`,
+      request,
+    );
   }
 
   /**
@@ -89,7 +99,7 @@ export abstract class BasePaymentService {
    */
   async queryRefund(params: QueryRefundParams): Promise<WxPayResponse<QueryRefundResponse>> {
     return this.client.get<QueryRefundResponse>(
-      `/v3/refund/domestic/refunds/${params.outRefundNo}`,
+      `/v3/refund/domestic/refunds/${encodePathSegment(params.outRefundNo)}`,
     );
   }
 
@@ -103,7 +113,7 @@ export abstract class BasePaymentService {
     request: ApplyAbnormalRefundRequest,
   ): Promise<WxPayResponse<ApplyAbnormalRefundResponse>> {
     return this.client.post<ApplyAbnormalRefundResponse>(
-      `/v3/refund/domestic/refunds/${refundId}/apply-abnormal-refund`,
+      `/v3/refund/domestic/refunds/${encodePathSegment(refundId)}/apply-abnormal-refund`,
       request,
     );
   }

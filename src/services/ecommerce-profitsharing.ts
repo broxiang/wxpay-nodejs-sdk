@@ -1,5 +1,6 @@
 import type { WxPayResponse } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /** 电商收付通分账接收方 */
 export interface EcommerceProfitSharingReceiver {
@@ -308,7 +309,7 @@ export class EcommerceProfitSharingService {
     transactionId: string,
   ): Promise<WxPayResponse<QueryEcommerceOrderAmountResponse>> {
     return this.client.get<QueryEcommerceOrderAmountResponse>(
-      `/v3/ecommerce/profitsharing/orders/${transactionId}/amounts`,
+      `/v3/ecommerce/profitsharing/orders/${encodePathSegment(transactionId)}/amounts`,
     );
   }
 

@@ -62,8 +62,7 @@ exports[`Snapshot: Bridge 配置结构 > 小程序 Bridge 配置结构 > MiniPro
 
 exports[`Snapshot: Bridge 配置结构 > 支付分 JSAPI Bridge 配置结构 > PayScore JSAPI bridge config keys 1`] = `
 [
-  "appid",
-  "mchid",
+  "mch_id",
   "nonce_str",
   "out_order_no",
   "service_id",

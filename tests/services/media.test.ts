@@ -23,10 +23,8 @@ describe('MediaService', () => {
     service = new MediaService(mockClient as unknown as WxPayClient);
   });
 
-  // ============= uploadImage =============
-
   describe('uploadImage', () => {
-    it('should upload image file', async () => {
+    it('should upload merchant image without non-standard meta fields', async () => {
       const imageBuffer = Buffer.from('fake-image-data');
 
       mockClient.upload.mockResolvedValue({
@@ -41,7 +39,6 @@ describe('MediaService', () => {
         '/v3/merchant/media/upload',
         imageBuffer,
         'logo.jpg',
-        { type: 'image' },
       );
       expect(result.status).toBe(200);
       expect(result.data.media_id).toBeDefined();
@@ -62,7 +59,6 @@ describe('MediaService', () => {
         '/v3/merchant/media/upload',
         imageBuffer,
         'banner.png',
-        { type: 'image' },
       );
       expect(result.data.media_id).toBe('media_png_001');
     });
@@ -82,9 +78,29 @@ describe('MediaService', () => {
         '/v3/merchant/media/upload',
         imageBuffer,
         'photo.bmp',
-        { type: 'image' },
       );
       expect(result.data.media_id).toBe('media_bmp_001');
+    });
+  });
+
+  describe('uploadMarketingImage', () => {
+    it('should upload marketing image to official /v3/marketing/favor/media/image-upload endpoint', async () => {
+      const imageBuffer = Buffer.from('fake-marketing-image');
+
+      mockClient.upload.mockResolvedValue({
+        status: 200,
+        headers: {},
+        data: { media_url: 'https://qpic.cn/xxx' },
+      });
+
+      const result = await service.uploadMarketingImage(imageBuffer, 'promo.png');
+
+      expect(mockClient.upload).toHaveBeenCalledWith(
+        '/v3/marketing/favor/media/image-upload',
+        imageBuffer,
+        'promo.png',
+      );
+      expect(result.data.media_url).toBe('https://qpic.cn/xxx');
     });
   });
 });

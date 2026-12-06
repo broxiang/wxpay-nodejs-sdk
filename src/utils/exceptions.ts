@@ -34,6 +34,11 @@ export class WxPayError extends Error {
     this.detail = detail;
   }
 
+  /** 便捷获取错误码（等同于 detail.code） */
+  get code(): string {
+    return this.detail.code;
+  }
+
   /** 是否为客户端错误 (4xx) */
   get isClientError(): boolean {
     return this.status >= 400 && this.status < 500;
@@ -80,8 +85,12 @@ export class ServiceException extends WxPayError {
  * 网络请求失败、超时等场景抛出。
  */
 export class HttpException extends WxPayError {
-  constructor(message: string, cause?: Error) {
-    super(0, {}, { code: 'NETWORK_ERROR', message });
+  constructor(
+    message: string,
+    cause?: Error,
+    code: 'NETWORK_ERROR' | 'REQUEST_TIMEOUT' = 'NETWORK_ERROR',
+  ) {
+    super(0, {}, { code, message });
     this.name = 'HttpException';
     if (cause) {
       this.cause = cause;

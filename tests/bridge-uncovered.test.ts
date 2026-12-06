@@ -10,7 +10,6 @@ import {
   generatePayScorePaySign,
 } from '../src/services/bridge.js';
 
-// 生成 RSA 密钥对用于签名验证
 const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
   publicKeyEncoding: { type: 'spki', format: 'pem' },
@@ -99,7 +98,6 @@ describe('H5 Coupon Bridge', () => {
       const url1 = buildH5CouponUrl(params, signKey);
       const url2 = buildH5CouponUrl(params, signKey);
 
-      // 相同的输入应该产生相同的签名
       const sign1 = new URL(url1).searchParams.get('sign');
       const sign2 = new URL(url2).searchParams.get('sign');
       expect(sign1).toBe(sign2);
@@ -148,245 +146,170 @@ describe('H5 Coupon Bridge', () => {
   });
 });
 
-// ============= 支付分订单详情页 =============
+// ============= 支付分订单详情页（HMAC-SHA256） =============
 
 describe('PayScore Detail Bridge Configs', () => {
-  const appId = 'wx1234567890abcdef';
   const mchId = '1900000100';
   const serviceId = '500001';
   const outOrderNo = 'ORDER20240101001';
+  const apiV2Key = '0123456789abcdef0123456789abcdef';
 
   describe('generatePayScorePaySign', () => {
-    it('should generate valid signature for payscore detail', () => {
+    it('should generate valid HMAC-SHA256 signature for payscore detail', () => {
       const timestamp = '1628755080';
       const nonceStr = 'abc123def456';
 
       const sign = generatePayScorePaySign(
-        appId,
-        timestamp,
-        nonceStr,
+        mchId,
         serviceId,
         outOrderNo,
-        privateKey,
+        timestamp,
+        nonceStr,
+        apiV2Key,
       );
 
-      expect(sign).toBeTruthy();
-      expect(typeof sign).toBe('string');
-
-      // 验证签名
-      const packageStr = `service_id=${serviceId}&out_order_no=${outOrderNo}&need_sign_type=RSA`;
-      const expectedSignString = `${appId}\n${timestamp}\n${nonceStr}\n${packageStr}\n`;
-      const verifier = crypto.createVerify('RSA-SHA256');
-      verifier.update(expectedSignString);
-      verifier.end();
-      expect(verifier.verify(publicKey, sign, 'base64')).toBe(true);
+      expect(sign).toMatch(/^[0-9A-F]{64}$/);
     });
   });
 
   describe('buildPayScoreDetailJsapiBridgeConfig', () => {
     it('should return complete JSAPI detail config', () => {
-      const config = buildPayScoreDetailJsapiBridgeConfig(
-        appId,
-        mchId,
-        serviceId,
-        outOrderNo,
-        privateKey,
-      );
+      const config = buildPayScoreDetailJsapiBridgeConfig(mchId, serviceId, outOrderNo, apiV2Key);
 
-      expect(config.appid).toBe(appId);
-      expect(config.mchid).toBe(mchId);
+      expect(config.mch_id).toBe(mchId);
       expect(config.service_id).toBe(serviceId);
       expect(config.out_order_no).toBe(outOrderNo);
       expect(config.timestamp).toBeTruthy();
-      expect(config.nonce_str).toBeTruthy();
       expect(config.nonce_str).toHaveLength(32);
-      expect(config.sign_type).toBe('RSA');
-      expect(config.sign).toBeTruthy();
-
-      // 验证签名
-      const packageStr = `service_id=${serviceId}&out_order_no=${outOrderNo}&need_sign_type=RSA`;
-      const expectedSignString = `${appId}\n${config.timestamp}\n${config.nonce_str}\n${packageStr}\n`;
-      const verifier = crypto.createVerify('RSA-SHA256');
-      verifier.update(expectedSignString);
-      verifier.end();
-      expect(verifier.verify(publicKey, config.sign, 'base64')).toBe(true);
+      expect(config.sign_type).toBe('HMAC-SHA256');
+      expect(config.sign).toBe(
+        generatePayScorePaySign(
+          mchId,
+          serviceId,
+          outOrderNo,
+          config.timestamp,
+          config.nonce_str,
+          apiV2Key,
+        ),
+      );
     });
 
-    it('should generate unique timestamps and nonces', () => {
-      const config1 = buildPayScoreDetailJsapiBridgeConfig(
-        appId,
-        mchId,
-        serviceId,
-        outOrderNo,
-        privateKey,
-      );
-      const config2 = buildPayScoreDetailJsapiBridgeConfig(
-        appId,
-        mchId,
-        serviceId,
-        outOrderNo,
-        privateKey,
-      );
+    it('should generate unique nonces and signatures', () => {
+      const config1 = buildPayScoreDetailJsapiBridgeConfig(mchId, serviceId, outOrderNo, apiV2Key);
+      const config2 = buildPayScoreDetailJsapiBridgeConfig(mchId, serviceId, outOrderNo, apiV2Key);
 
-      // 由于时间戳不同，签名也应该不同
       expect(config1.sign).not.toBe(config2.sign);
     });
   });
 
   describe('buildPayScoreDetailMiniProgramBridgeConfig', () => {
-    it('should return complete MiniProgram detail config without appid', () => {
+    it('should return complete MiniProgram detail config', () => {
       const config = buildPayScoreDetailMiniProgramBridgeConfig(
         mchId,
         serviceId,
         outOrderNo,
-        appId,
-        privateKey,
+        apiV2Key,
       );
 
-      // 小程序配置不应包含 appid 字段
       expect(config).not.toHaveProperty('appid');
-      expect(config.mchid).toBe(mchId);
+      expect(config.mch_id).toBe(mchId);
       expect(config.service_id).toBe(serviceId);
       expect(config.out_order_no).toBe(outOrderNo);
       expect(config.timestamp).toBeTruthy();
       expect(config.nonce_str).toHaveLength(32);
-      expect(config.sign_type).toBe('RSA');
-      expect(config.sign).toBeTruthy();
-
-      // 签名验证仍需使用 appId
-      const packageStr = `service_id=${serviceId}&out_order_no=${outOrderNo}&need_sign_type=RSA`;
-      const expectedSignString = `${appId}\n${config.timestamp}\n${config.nonce_str}\n${packageStr}\n`;
-      const verifier = crypto.createVerify('RSA-SHA256');
-      verifier.update(expectedSignString);
-      verifier.end();
-      expect(verifier.verify(publicKey, config.sign, 'base64')).toBe(true);
+      expect(config.sign_type).toBe('HMAC-SHA256');
+      expect(config.sign).toMatch(/^[0-9A-F]{64}$/);
     });
   });
 
   describe('buildPayScoreDetailAppBridgeConfig', () => {
     it('should return complete APP detail config', () => {
-      const config = buildPayScoreDetailAppBridgeConfig(
-        appId,
-        mchId,
-        serviceId,
-        outOrderNo,
-        privateKey,
-      );
+      const config = buildPayScoreDetailAppBridgeConfig(mchId, serviceId, outOrderNo, apiV2Key);
 
-      expect(config.appid).toBe(appId);
-      expect(config.mchid).toBe(mchId);
+      expect(config.mch_id).toBe(mchId);
       expect(config.service_id).toBe(serviceId);
       expect(config.out_order_no).toBe(outOrderNo);
       expect(config.timestamp).toBeTruthy();
       expect(config.nonce_str).toHaveLength(32);
-      expect(config.sign_type).toBe('RSA');
-      expect(config.sign).toBeTruthy();
-
-      // 验证签名
-      const packageStr = `service_id=${serviceId}&out_order_no=${outOrderNo}&need_sign_type=RSA`;
-      const expectedSignString = `${appId}\n${config.timestamp}\n${config.nonce_str}\n${packageStr}\n`;
-      const verifier = crypto.createVerify('RSA-SHA256');
-      verifier.update(expectedSignString);
-      verifier.end();
-      expect(verifier.verify(publicKey, config.sign, 'base64')).toBe(true);
+      expect(config.sign_type).toBe('HMAC-SHA256');
+      expect(config.sign).toMatch(/^[0-9A-F]{64}$/);
     });
   });
 
   describe('PayScore Detail vs Confirm page signature consistency', () => {
-    it('should produce compatible signature between confirm and detail configs', () => {
-      // 确认订单页和详情页使用相同的签名算法
+    it('should produce consistent HMAC-SHA256 signature with generatePayScorePaySign', () => {
       const detailConfig = buildPayScoreDetailJsapiBridgeConfig(
-        appId,
         mchId,
         serviceId,
         outOrderNo,
-        privateKey,
+        apiV2Key,
       );
 
-      // 用相同的参数手动验证签名格式
-      const packageStr = `service_id=${serviceId}&out_order_no=${outOrderNo}&need_sign_type=RSA`;
-      const expectedSignString = `${appId}\n${detailConfig.timestamp}\n${detailConfig.nonce_str}\n${packageStr}\n`;
-      const verifier = crypto.createVerify('RSA-SHA256');
-      verifier.update(expectedSignString);
-      verifier.end();
-      expect(verifier.verify(publicKey, detailConfig.sign, 'base64')).toBe(true);
+      expect(detailConfig.sign).toBe(
+        generatePayScorePaySign(
+          mchId,
+          serviceId,
+          outOrderNo,
+          detailConfig.timestamp,
+          detailConfig.nonce_str,
+          apiV2Key,
+        ),
+      );
     });
   });
 });
 
-// ============= 医保支付 =============
+// ============= 医保支付（wx.requestMedicalInsurancePay） =============
 
 describe('Medical Insurance Bridge Configs', () => {
-  const mchid = '1900000100';
   const mixTradeNo = 'MIX20240101001';
   const appId = 'wx1234567890abcdef';
+  const prepayId = 'wx201410272009395522657a690389285100';
 
   describe('buildMedInsMiniProgramBridgeConfig', () => {
-    it('should return complete MiniProgram medins config', () => {
-      const config = buildMedInsMiniProgramBridgeConfig(mchid, mixTradeNo);
+    it('should return official wx.requestMedicalInsurancePay parameters with valid RSA paySign', () => {
+      const config = buildMedInsMiniProgramBridgeConfig(mixTradeNo, appId, prepayId, privateKey);
 
-      expect(config.appId).toBe('wxbcad394b3d99dac9');
-      expect(config.path).toBe('/pages/med-ins/pay/pay');
-      expect(config.extraData).toBeDefined();
-      expect(config.extraData.mchid).toBe(mchid);
-      expect(config.extraData.mix_trade_no).toBe(mixTradeNo);
-    });
+      expect(config.mixTradeNo).toBe(mixTradeNo);
+      expect(config.appId).toBe(appId);
+      expect(config.package).toBe(`prepay_id=${prepayId}`);
+      expect(config.signType).toBe('RSA');
+      expect(config.timeStamp).toMatch(/^\d{10}$/);
+      expect(config.nonceStr).toHaveLength(32);
 
-    it('should contain correct extraData structure', () => {
-      const config = buildMedInsMiniProgramBridgeConfig('1900000109', 'MIX_ORDER_002');
-
-      expect(config.extraData).toEqual({
-        mchid: '1900000109',
-        mix_trade_no: 'MIX_ORDER_002',
-      });
+      const expectedSignString = `${appId}\n${config.timeStamp}\n${config.nonceStr}\nprepay_id=${prepayId}\n`;
+      const verifier = crypto.createVerify('RSA-SHA256');
+      verifier.update(expectedSignString);
+      verifier.end();
+      expect(verifier.verify(publicKey, config.paySign, 'base64')).toBe(true);
     });
   });
 
   describe('buildMedInsJsapiBridgeConfig', () => {
-    it('should return complete JSAPI medins config with valid signature', () => {
-      const config = buildMedInsJsapiBridgeConfig(appId, mchid, mixTradeNo, privateKey);
+    it('should return complete JSAPI medins config with valid RSA paySign', () => {
+      const config = buildMedInsJsapiBridgeConfig(mixTradeNo, appId, prepayId, privateKey);
 
-      expect(config.appid).toBe(appId);
-      expect(config.mchid).toBe(mchid);
-      expect(config.mix_trade_no).toBe(mixTradeNo);
-      expect(config.timestamp).toBeTruthy();
-      expect(config.nonce_str).toHaveLength(32);
-      expect(config.sign_type).toBe('RSA');
-      expect(config.sign).toBeTruthy();
+      expect(config.mixTradeNo).toBe(mixTradeNo);
+      expect(config.appId).toBe(appId);
+      expect(config.package).toBe(`prepay_id=${prepayId}`);
+      expect(config.signType).toBe('RSA');
+      expect(config.paySign).toBeTruthy();
 
-      // 验证签名：signString = appId\ntimestamp\nnonceStr\npackageStr\n
-      const packageStr = `mchid=${mchid}&mix_trade_no=${mixTradeNo}`;
-      const expectedSignString = `${appId}\n${config.timestamp}\n${config.nonce_str}\n${packageStr}\n`;
+      const expectedSignString = `${appId}\n${config.timeStamp}\n${config.nonceStr}\nprepay_id=${prepayId}\n`;
       const verifier = crypto.createVerify('RSA-SHA256');
       verifier.update(expectedSignString);
       verifier.end();
-      expect(verifier.verify(publicKey, config.sign, 'base64')).toBe(true);
+      expect(verifier.verify(publicKey, config.paySign, 'base64')).toBe(true);
     });
 
-    it('should produce valid base64 signature', () => {
-      const config = buildMedInsJsapiBridgeConfig(appId, mchid, mixTradeNo, privateKey);
+    it('should fail verification with tampered appId', () => {
+      const config = buildMedInsJsapiBridgeConfig(mixTradeNo, appId, prepayId, privateKey);
 
-      // Base64 签名应该能被解码
-      expect(() => Buffer.from(config.sign, 'base64')).not.toThrow();
-    });
-
-    it('should generate unique signatures for different mixTradeNo', () => {
-      const config1 = buildMedInsJsapiBridgeConfig(appId, mchid, 'MIX_A', privateKey);
-      const config2 = buildMedInsJsapiBridgeConfig(appId, mchid, 'MIX_B', privateKey);
-
-      expect(config1.sign).not.toBe(config2.sign);
-    });
-
-    it('should produce a verifiable signature with correct sign string format', () => {
-      const config = buildMedInsJsapiBridgeConfig(appId, mchid, mixTradeNo, privateKey);
-
-      // 使用错误的 appId 验证应失败
-      const packageStr = `mchid=${mchid}&mix_trade_no=${mixTradeNo}`;
-      const wrongSignString = `wrong_appid\n${config.timestamp}\n${config.nonce_str}\n${packageStr}\n`;
+      const wrongSignString = `wrong_appid\n${config.timeStamp}\n${config.nonceStr}\nprepay_id=${prepayId}\n`;
       const verifier = crypto.createVerify('RSA-SHA256');
       verifier.update(wrongSignString);
       verifier.end();
-      expect(verifier.verify(publicKey, config.sign, 'base64')).toBe(false);
+      expect(verifier.verify(publicKey, config.paySign, 'base64')).toBe(false);
     });
   });
 });

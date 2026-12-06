@@ -1,5 +1,6 @@
 import type { WxPayResponse } from '../types/index.js';
 import type { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /**
  * 微工卡服务
@@ -86,7 +87,7 @@ export class PayrollCardService {
     params: { sub_mchid: string },
   ): Promise<WxPayResponse<Record<string, unknown>>> {
     return this.client.get(
-      `/v3/payroll-card/authentications/out-request-no/${outRequestNo}`,
+      `/v3/payroll-card/authentications/out-request-no/${encodePathSegment(outRequestNo)}`,
       params,
     );
   }

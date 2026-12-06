@@ -364,14 +364,13 @@ describe('Snapshot: Bridge 配置结构', () => {
 
   it('支付分 JSAPI Bridge 配置结构', () => {
     const config = {
-      appid: 'wx1234567890abcdef',
-      mchid: '1900000100',
+      mch_id: '1900000100',
       service_id: '500001',
       out_order_no: 'ORDER20240101',
       timestamp: '1705305600',
       nonce_str: 'abc123def456789012345678901234ab',
-      sign_type: 'RSA',
-      sign: 'base64encodedSignature==',
+      sign_type: 'HMAC-SHA256',
+      sign: 'HMACSHA256UPPERCASEHEX',
     };
 
     expect(Object.keys(config).sort()).toMatchSnapshot('PayScore JSAPI bridge config keys');

@@ -1,5 +1,6 @@
 import type { WxPayResponse } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /** 连锁品牌分账接收方 */
 export interface BrandProfitSharingReceiver {
@@ -245,7 +246,7 @@ export class BrandProfitSharingService {
     brandMchid: string,
   ): Promise<WxPayResponse<QueryBrandMerchantRatioResponse>> {
     return this.client.get<QueryBrandMerchantRatioResponse>(
-      `/v3/brand/profitsharing/brand-configs/${brandMchid}`,
+      `/v3/brand/profitsharing/brand-configs/${encodePathSegment(brandMchid)}`,
     );
   }
 
@@ -259,7 +260,7 @@ export class BrandProfitSharingService {
     transactionId: string,
   ): Promise<WxPayResponse<QueryBrandOrderAmountResponse>> {
     return this.client.get<QueryBrandOrderAmountResponse>(
-      `/v3/brand/profitsharing/orders/${transactionId}/amounts`,
+      `/v3/brand/profitsharing/orders/${encodePathSegment(transactionId)}/amounts`,
     );
   }
 

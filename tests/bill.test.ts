@@ -411,6 +411,34 @@ describe('BillService', () => {
       expect(result.data.toString()).toBe('plain content');
     });
 
+    it('should verify SHA-1 digest on raw GZIP bytes BEFORE decompression (official spec)', async () => {
+      const rawContent = Buffer.from(
+        '交易时间,公众账号ID,商户号\n2024-01-15,wx123,1900000100',
+        'utf-8',
+      );
+      const gzipped = zlib.gzipSync(rawContent);
+      const rawGzipDigest = crypto.createHash('sha1').update(gzipped).digest('hex');
+      const decompressedDigest = crypto.createHash('sha1').update(rawContent).digest('hex');
+
+      mockClient.downloadRaw.mockResolvedValue({
+        status: 200,
+        headers: {},
+        data: gzipped,
+      });
+
+      // 官方规范：hash_value 为压缩包原始字节的 SHA-1，校验通过后返回解压明文
+      const result = await service.downloadAndVerifyBill(
+        'https://example.com/bill.gz',
+        rawGzipDigest,
+      );
+      expect(result.data.toString('utf-8')).toBe(rawContent.toString('utf-8'));
+
+      // 用解压后内容的摘要应校验失败
+      await expect(
+        service.downloadAndVerifyBill('https://example.com/bill.gz', decompressedDigest),
+      ).rejects.toThrow('账单摘要校验失败');
+    });
+
     it('should handle non-GZIP content without decompression', async () => {
       const rawContent = Buffer.from('plain text, not gzip', 'utf-8');
 

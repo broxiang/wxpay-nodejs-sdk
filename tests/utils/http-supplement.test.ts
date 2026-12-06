@@ -252,17 +252,37 @@ describe('parseResponse', () => {
     expect(result.data).toEqual({ id: '123' });
   });
 
-  it('should skip verification when headers are missing', async () => {
-    const verify = () => {
-      throw new Error('should not be called');
-    };
+  it('should throw ValidationException (Fail-Closed) when verification is enabled but headers are missing', async () => {
+    const verify = () => true;
     const response = new Response(JSON.stringify({ id: '123' }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
 
-    const result = await parseResponse(response, verify);
-    expect(result.data).toEqual({ id: '123' });
+    await expect(parseResponse(response, verify)).rejects.toThrow(ValidationException);
+  });
+
+  it('should throw ValidationException when receiving WECHATPAY/SIGNTEST/ probe signature', async () => {
+    const verify = () => true;
+    const response = new Response(JSON.stringify({ id: '123' }), {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/json',
+        'wechatpay-signature': 'WECHATPAY/SIGNTEST/abc123',
+        'wechatpay-timestamp': '123',
+        'wechatpay-nonce': 'nonce',
+        'wechatpay-serial': 'serial',
+      },
+    });
+
+    await expect(parseResponse(response, verify)).rejects.toThrow(ValidationException);
+  });
+
+  it('should handle HTTP 204 No Content with empty body', async () => {
+    const response = new Response(null, { status: 204 });
+    const result = await parseResponse(response);
+    expect(result.status).toBe(204);
+    expect(result.data).toBeUndefined();
   });
 
   it('should throw MalformedMessageException on invalid JSON', async () => {

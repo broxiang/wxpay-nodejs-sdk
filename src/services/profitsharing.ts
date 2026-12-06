@@ -19,6 +19,7 @@ import type {
   ProfitSharingBillResponse,
 } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /**
  * 分账服务
@@ -73,7 +74,7 @@ export class ProfitSharingService {
     params: QueryProfitSharingOrderParams,
   ): Promise<WxPayResponse<QueryProfitSharingOrderResponse>> {
     return this.client.get<QueryProfitSharingOrderResponse>(
-      `/v3/profitsharing/orders/${params.outOrderNo}`,
+      `/v3/profitsharing/orders/${encodePathSegment(params.outOrderNo)}`,
       { transaction_id: params.transactionId },
     );
   }
@@ -114,7 +115,7 @@ export class ProfitSharingService {
     params: QueryProfitSharingReturnOrderParams,
   ): Promise<WxPayResponse<QueryProfitSharingReturnOrderResponse>> {
     return this.client.get<QueryProfitSharingReturnOrderResponse>(
-      `/v3/profitsharing/return-orders/${params.outReturnNo}`,
+      `/v3/profitsharing/return-orders/${encodePathSegment(params.outReturnNo)}`,
       { out_order_no: params.outOrderNo },
     );
   }
@@ -153,7 +154,7 @@ export class ProfitSharingService {
     transactionId: string,
   ): Promise<WxPayResponse<QueryProfitSharingAmountResponse>> {
     return this.client.get<QueryProfitSharingAmountResponse>(
-      `/v3/profitsharing/transactions/${transactionId}/amounts`,
+      `/v3/profitsharing/transactions/${encodePathSegment(transactionId)}/amounts`,
     );
   }
 

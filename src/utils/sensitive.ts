@@ -1,10 +1,11 @@
 import { oaepEncrypt, oaepDecrypt } from './sign.js';
 
 /**
- * 敏感信息加密标记
+ * 敏感信息加密标记与自动加解密工具
  *
- * 在 TypeScript 接口中，使用此标记的字段会被自动加密。
- * 对应 Go SDK 的 `encryption:"EM_APIV3"` 结构体标签。
+ * 支持顶层字段（如 `'name'`）、嵌套对象路径（如 `'payer.name'`）
+ * 以及数组通配路径（如 `'receivers[].name'`、`'transfer_detail_list[].user_name'`）。
+ * 对应官方 Go SDK 的 `encryption:"EM_APIV3"` 结构体标签。
  */
 
 /** 敏感字段注册表 */
@@ -13,19 +14,8 @@ const sensitiveFields = new Map<string, Set<string>>();
 /**
  * 注册敏感字段
  *
- * 标记某个类型的哪些字段是敏感信息，需要自动加解密。
- *
  * @param typeName - 类型名称（通常是接口名）
- * @param fields - 敏感字段名列表
- *
- * @example
- * ```ts
- * interface AddReceiverRequest {
- *   name?: string;
- *   type: string;
- * }
- * registerSensitiveFields('AddReceiverRequest', ['name']);
- * ```
+ * @param fields - 敏感字段名或路径列表（支持 `'name'`、`'payer.name'`、`'receivers[].name'`）
  */
 export function registerSensitiveFields(typeName: string, fields: string[]): void {
   sensitiveFields.set(typeName, new Set(fields));
@@ -33,31 +23,75 @@ export function registerSensitiveFields(typeName: string, fields: string[]): voi
 
 /**
  * 获取已注册的敏感字段
- *
- * @param typeName - 类型名称
- * @returns 敏感字段集合，未注册则返回空集合
  */
 export function getSensitiveFields(typeName: string): Set<string> {
   return sensitiveFields.get(typeName) ?? new Set();
 }
 
 /**
- * 自动加密对象中的敏感字段
- *
- * 根据注册的敏感字段信息，使用微信支付公钥加密指定字段。
- * 加密后的字段值为 Base64 编码的密文。
- *
- * @param obj - 待加密的对象
- * @param typeName - 类型名称
- * @param publicKey - 微信支付公钥（PEM 格式）
- * @returns 加密后的对象副本
- *
- * @example
- * ```ts
- * const request = { name: '张三', type: 'PERSONAL_OPENID' };
- * const encrypted = encryptSensitiveFields(request, 'AddReceiverRequest', publicKey);
- * // encrypted.name 为加密后的 Base64 密文
- * ```
+ * 沿路径数组不可变地转换对象中的字符串字段
+ */
+function transformAtPath(
+  target: unknown,
+  segments: string[],
+  transform: (value: string) => string,
+): unknown {
+  if (
+    segments.length === 0 ||
+    target === null ||
+    target === undefined ||
+    typeof target !== 'object'
+  ) {
+    return target;
+  }
+
+  const [head, ...rest] = segments;
+  if (!head) return target;
+
+  const isArraySegment = head.endsWith('[]');
+  const key = isArraySegment ? head.slice(0, -2) : head;
+
+  if (Array.isArray(target)) {
+    return target.map((item) => transformAtPath(item, segments, transform));
+  }
+
+  const record = target as Record<string, unknown>;
+  if (!(key in record)) {
+    return target;
+  }
+
+  const currentVal = record[key];
+
+  if (isArraySegment) {
+    if (!Array.isArray(currentVal)) {
+      return target;
+    }
+    const items: unknown[] = currentVal;
+    const nextArray =
+      rest.length === 0
+        ? items.map((item) =>
+            typeof item === 'string' && item.length > 0 ? transform(item) : item,
+          )
+        : items.map((item) => transformAtPath(item, rest, transform));
+    return { ...record, [key]: nextArray };
+  }
+
+  if (rest.length === 0) {
+    if (typeof currentVal === 'string' && currentVal.length > 0) {
+      return { ...record, [key]: transform(currentVal) };
+    }
+    return target;
+  }
+
+  const nextNested = transformAtPath(currentVal, rest, transform);
+  if (nextNested === currentVal) {
+    return target;
+  }
+  return { ...record, [key]: nextNested };
+}
+
+/**
+ * 自动加密对象中的敏感字段（支持顶层、嵌套对象与数组路径）
  */
 export function encryptSensitiveFields<T extends Record<string, unknown>>(
   obj: T,
@@ -67,32 +101,16 @@ export function encryptSensitiveFields<T extends Record<string, unknown>>(
   const fields = getSensitiveFields(typeName);
   if (fields.size === 0) return obj;
 
-  const result = { ...obj };
-  for (const field of fields) {
-    const value = result[field];
-    if (typeof value === 'string' && value.length > 0) {
-      (result as Record<string, unknown>)[field] = oaepEncrypt(value, publicKey);
-    }
+  let result: unknown = { ...obj };
+  for (const fieldPath of fields) {
+    const segments = fieldPath.split('.');
+    result = transformAtPath(result, segments, (val) => oaepEncrypt(val, publicKey));
   }
-  return result;
+  return result as T;
 }
 
 /**
- * 自动解密对象中的敏感字段
- *
- * 根据注册的敏感字段信息，使用商户私钥解密指定字段。
- *
- * @param obj - 待解密的对象
- * @param typeName - 类型名称
- * @param privateKey - 商户私钥（PEM 格式）
- * @returns 解密后的对象副本
- *
- * @example
- * ```ts
- * const response = { name: 'Base64密文...', type: 'PERSONAL_OPENID' };
- * const decrypted = decryptSensitiveFields(response, 'ReceiverInfo', privateKey);
- * // decrypted.name 为解密后的明文
- * ```
+ * 自动解密对象中的敏感字段（支持顶层、嵌套对象与数组路径）
  */
 export function decryptSensitiveFields<T extends Record<string, unknown>>(
   obj: T,
@@ -102,48 +120,38 @@ export function decryptSensitiveFields<T extends Record<string, unknown>>(
   const fields = getSensitiveFields(typeName);
   if (fields.size === 0) return obj;
 
-  const result = { ...obj };
-  for (const field of fields) {
-    const value = result[field];
-    if (typeof value === 'string' && value.length > 0) {
+  let result: unknown = { ...obj };
+  for (const fieldPath of fields) {
+    const segments = fieldPath.split('.');
+    result = transformAtPath(result, segments, (val) => {
       try {
-        (result as Record<string, unknown>)[field] = oaepDecrypt(value, privateKey);
+        return oaepDecrypt(val, privateKey);
       } catch {
-        // 解密失败保留原值（可能是未加密的明文）
+        return val;
       }
-    }
+    });
   }
-  return result;
+  return result as T;
 }
 
 /**
- * 批量加密数组中每个对象的敏感字段
- *
- * @param arr - 待加密的对象数组
- * @param typeName - 类型名称
- * @param publicKey - 微信支付公钥（PEM 格式）
- * @returns 加密后的数组副本
+ * 批量加密数组中的对象敏感字段
  */
 export function encryptSensitiveFieldsInArray<T extends Record<string, unknown>>(
-  arr: T[],
+  items: T[],
   typeName: string,
   publicKey: string | Buffer,
 ): T[] {
-  return arr.map((item) => encryptSensitiveFields(item, typeName, publicKey));
+  return items.map((item) => encryptSensitiveFields(item, typeName, publicKey));
 }
 
 /**
- * 批量解密数组中每个对象的敏感字段
- *
- * @param arr - 待解密的对象数组
- * @param typeName - 类型名称
- * @param privateKey - 商户私钥（PEM 格式）
- * @returns 解密后的数组副本
+ * 批量解密数组中的对象敏感字段
  */
 export function decryptSensitiveFieldsInArray<T extends Record<string, unknown>>(
-  arr: T[],
+  items: T[],
   typeName: string,
   privateKey: string | Buffer,
 ): T[] {
-  return arr.map((item) => decryptSensitiveFields(item, typeName, privateKey));
+  return items.map((item) => decryptSensitiveFields(item, typeName, privateKey));
 }

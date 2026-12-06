@@ -16,6 +16,7 @@ import type {
   FundFlowBillResponse,
 } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /**
  * 合单支付服务抽象类
@@ -39,7 +40,7 @@ export abstract class BaseCombineService {
     params: QueryCombineOrderParams,
   ): Promise<WxPayResponse<QueryCombineOrderResponse>> {
     return this.client.get<QueryCombineOrderResponse>(
-      `/v3/combine-transactions/out-trade-no/${params.combineOutTradeNo}`,
+      `/v3/combine-transactions/out-trade-no/${encodePathSegment(params.combineOutTradeNo)}`,
     );
   }
 
@@ -53,7 +54,7 @@ export abstract class BaseCombineService {
     request: CloseCombineOrderRequest,
   ): Promise<WxPayResponse> {
     return this.client.post(
-      `/v3/combine-transactions/out-trade-no/${params.combineOutTradeNo}/close`,
+      `/v3/combine-transactions/out-trade-no/${encodePathSegment(params.combineOutTradeNo)}/close`,
       request,
     );
   }
@@ -74,7 +75,7 @@ export abstract class BaseCombineService {
    */
   async queryRefund(params: QueryRefundParams): Promise<WxPayResponse<QueryRefundResponse>> {
     return this.client.get<QueryRefundResponse>(
-      `/v3/refund/domestic/refunds/${params.outRefundNo}`,
+      `/v3/refund/domestic/refunds/${encodePathSegment(params.outRefundNo)}`,
     );
   }
 
@@ -88,7 +89,7 @@ export abstract class BaseCombineService {
     request: ApplyAbnormalRefundRequest,
   ): Promise<WxPayResponse<ApplyAbnormalRefundResponse>> {
     return this.client.post<ApplyAbnormalRefundResponse>(
-      `/v3/refund/domestic/refunds/${refundId}/apply-abnormal-refund`,
+      `/v3/refund/domestic/refunds/${encodePathSegment(refundId)}/apply-abnormal-refund`,
       request,
     );
   }

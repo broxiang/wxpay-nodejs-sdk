@@ -1,12 +1,14 @@
-import type { WxPayResponse } from '../types/index.js';
+import type { WxPayResponse, ListLoveFeastUserOrdersParams } from '../types/index.js';
 import type { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /**
- * 爱心餐服务
+ * 爱心餐服务（LoveFeast）
  *
- * 提供微信支付爱心餐相关 API 封装，包括：
- * - 品牌管理
- * - 订单管理
+ * 严格遵循微信支付爱心餐公益计划官方 API v3 规范：
+ * - 查询爱心餐品牌信息：`GET /v3/lovefeast/brands/{brand_id}`
+ * - 查询用户捐赠单列表：`GET /v3/lovefeast/users/{openid}/orders/brand-id/{brand_id}`
+ * - 查询用户捐赠单详情：`GET /v3/lovefeast/users/{openid}/orders/out-trade-no/{out_trade_no}`
  *
  * @see https://pay.weixin.qq.com/doc/v3/merchant/4012064295
  */
@@ -18,50 +20,44 @@ export class LoveFeastService {
   }
 
   /**
-   * 创建爱心餐品牌
-   *
-   * @param request - 品牌创建请求参数
-   * @returns 创建结果
-   */
-  async createBrand(
-    request: Record<string, unknown>,
-  ): Promise<WxPayResponse<Record<string, unknown>>> {
-    return this.client.post('/v3/lovefeast/brands', request);
-  }
-
-  /**
-   * 查询爱心餐品牌
+   * 查询爱心餐品牌信息
    *
    * @param brandId - 品牌ID
-   * @returns 品牌详情
    */
-  async queryBrand(brandId: string): Promise<WxPayResponse<Record<string, unknown>>> {
-    return this.client.get(`/v3/lovefeast/brands/${brandId}`);
+  async getBrand(brandId: string): Promise<WxPayResponse<Record<string, unknown>>> {
+    return this.client.get(`/v3/lovefeast/brands/${encodePathSegment(brandId)}`);
   }
 
   /**
-   * 创建爱心餐订单
+   * 查询用户在指定品牌下的爱心餐捐赠单列表
    *
-   * @param request - 订单创建请求参数
-   * @returns 订单创建结果
+   * @param openid - 用户在商户 AppID 下的唯一标识
+   * @param brandId - 品牌ID
+   * @param params - 分页参数（offset / limit）
    */
-  async createOrder(
-    request: Record<string, unknown>,
+  async listUserOrders(
+    openid: string,
+    brandId: string,
+    params?: ListLoveFeastUserOrdersParams,
   ): Promise<WxPayResponse<Record<string, unknown>>> {
-    return this.client.post('/v3/lovefeast/orders', request);
+    return this.client.get(
+      `/v3/lovefeast/users/${encodePathSegment(openid)}/orders/brand-id/${encodePathSegment(brandId)}`,
+      params as Record<string, unknown> | undefined,
+    );
   }
 
   /**
-   * 查询爱心餐订单
+   * 查询用户的单笔爱心餐捐赠单详情
    *
+   * @param openid - 用户在商户 AppID 下的唯一标识
    * @param outTradeNo - 商户订单号
-   * @param params - 查询参数
-   * @returns 订单详情
    */
-  async queryOrder(
+  async getUserOrder(
+    openid: string,
     outTradeNo: string,
-    params?: Record<string, unknown>,
   ): Promise<WxPayResponse<Record<string, unknown>>> {
-    return this.client.get(`/v3/lovefeast/orders/out-trade-no/${outTradeNo}`, params);
+    return this.client.get(
+      `/v3/lovefeast/users/${encodePathSegment(openid)}/orders/out-trade-no/${encodePathSegment(outTradeNo)}`,
+    );
   }
 }

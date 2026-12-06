@@ -7,6 +7,8 @@ import type {
   PartnerCloseOrderRequest,
 } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
+import { ValidationException } from '../utils/exceptions.js';
 
 /**
  * 服务商 Native 支付服务
@@ -50,8 +52,11 @@ export class PartnerNativeService {
   async queryOrderByOutTradeNo(
     params: PartnerQueryOrderParams,
   ): Promise<WxPayResponse<PartnerQueryOrderResponse>> {
+    if (!params.out_trade_no) {
+      throw new ValidationException('查询订单需要提供 out_trade_no');
+    }
     return this.client.get<PartnerQueryOrderResponse>(
-      `/v3/pay/partner/transactions/out-trade-no/${params.out_trade_no}`,
+      `/v3/pay/partner/transactions/out-trade-no/${encodePathSegment(params.out_trade_no)}`,
       { sp_mchid: params.sp_mchid, sub_mchid: params.sub_mchid },
     );
   }
@@ -64,8 +69,11 @@ export class PartnerNativeService {
   async queryOrderByTransactionId(
     params: PartnerQueryOrderParams,
   ): Promise<WxPayResponse<PartnerQueryOrderResponse>> {
+    if (!params.transaction_id) {
+      throw new ValidationException('查询订单需要提供 transaction_id');
+    }
     return this.client.get<PartnerQueryOrderResponse>(
-      `/v3/pay/partner/transactions/id/${params.transaction_id}`,
+      `/v3/pay/partner/transactions/id/${encodePathSegment(params.transaction_id)}`,
       { sp_mchid: params.sp_mchid, sub_mchid: params.sub_mchid },
     );
   }
@@ -77,7 +85,7 @@ export class PartnerNativeService {
    */
   async closeOrder(outTradeNo: string, request: PartnerCloseOrderRequest): Promise<WxPayResponse> {
     return this.client.post(
-      `/v3/pay/partner/transactions/out-trade-no/${outTradeNo}/close`,
+      `/v3/pay/partner/transactions/out-trade-no/${encodePathSegment(outTradeNo)}/close`,
       request,
     );
   }

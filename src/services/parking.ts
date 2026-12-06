@@ -12,6 +12,7 @@ import type {
   QueryParkingRefundResponse,
 } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /**
  * 微信支付分停车服务
@@ -107,7 +108,7 @@ export class ParkingService {
    */
   async queryTransaction(outTradeNo: string): Promise<WxPayResponse<QueryParkingOrderResponse>> {
     return this.client.get<QueryParkingOrderResponse>(
-      `/v3/vehicle/transactions/out-trade-no/${outTradeNo}`,
+      `/v3/vehicle/transactions/out-trade-no/${encodePathSegment(outTradeNo)}`,
     );
   }
 
@@ -145,7 +146,7 @@ export class ParkingService {
    */
   async queryRefund(outRefundNo: string): Promise<WxPayResponse<QueryParkingRefundResponse>> {
     return this.client.get<QueryParkingRefundResponse>(
-      `/v3/refund/domestic/refunds/${outRefundNo}`,
+      `/v3/refund/domestic/refunds/${encodePathSegment(outRefundNo)}`,
     );
   }
 }

@@ -271,9 +271,10 @@ describe('CertificateManager', () => {
       expect(manager.getPublicKey('PUB_KEY_001')).toBe(publicKey);
     });
 
-    it('should return wxpay public key when serial starts with PUB_KEY_ID_', () => {
-      manager.setWxPayPublicKey('PUB_KEY_001', publicKey);
-      expect(manager.getPublicKey('PUB_KEY_ID_ANYTHING')).toBe(publicKey);
+    it('should reject mismatched PUB_KEY_ID_ serial without blind fallback', () => {
+      manager.setWxPayPublicKey('PUB_KEY_ID_001', publicKey);
+      expect(manager.getPublicKey('PUB_KEY_ID_001')).toBe(publicKey);
+      expect(manager.getPublicKey('PUB_KEY_ID_OTHER')).toBeNull();
     });
 
     it('should prefer wxpay public key over certificate', () => {
@@ -373,18 +374,72 @@ describe('CertificateManager', () => {
     });
   });
 
-  // ============= combined mode fallback =============
+  // ============= combined mode strict routing =============
 
-  describe('combined mode fallback', () => {
-    it('should fallback to wxpay public key when certificate not found', () => {
+  describe('combined mode strict routing', () => {
+    it('should return null when certificate serial is unknown even when wxpay public key is configured', () => {
       manager.setWxPayPublicKey('PUB_KEY_001', publicKey);
       const result = manager.getPublicKey('NON_EXISTENT_CERT');
-      expect(result).toBe(publicKey);
+      expect(result).toBeNull();
+    });
+
+    it('should route PUB_KEY_ID and platform certificate serials independently', () => {
+      manager.setWxPayPublicKey('PUB_KEY_ID_001', 'WXPAY_PUB_KEY');
+      manager.setPublicKey('CERT_001', 'PLATFORM_CERT_KEY');
+      expect(manager.getPublicKey('PUB_KEY_ID_001')).toBe('WXPAY_PUB_KEY');
+      expect(manager.getPublicKey('CERT_001')).toBe('PLATFORM_CERT_KEY');
+      expect(manager.getPublicKey('UNKNOWN')).toBeNull();
     });
 
     it('should return null when no cert and no wxpay public key', () => {
       const result = manager.getPublicKey('NON_EXISTENT_CERT');
       expect(result).toBeNull();
+    });
+  });
+
+  // ============= snake_case normalization & newest serial & redaction =============
+
+  describe('official snake_case normalization and redaction', () => {
+    it('should normalize official RawPlatformCertificate snake_case payload', () => {
+      const encrypted = encryptCertificate(publicKey);
+      manager.updateCertificates([
+        {
+          serial_no: 'RAW_SERIAL_001',
+          effective_time: '2024-01-01T00:00:00+08:00',
+          expire_time: '2099-01-01T00:00:00+08:00',
+          encrypt_certificate: {
+            algorithm: 'AEAD_AES_256_GCM',
+            nonce: encrypted.nonce,
+            associated_data: encrypted.associatedData,
+            ciphertext: encrypted.ciphertext,
+          },
+        },
+      ]);
+
+      expect(manager.getPublicKey('RAW_SERIAL_001')).toBe(publicKey);
+    });
+
+    it('should pick non-expired certificate with latest expireTime in getNewestSerial', () => {
+      manager.setPublicKey('CERT_EXPIRED', publicKey, {
+        effectiveTime: '2020-01-01T00:00:00Z',
+        expireTime: '2021-01-01T00:00:00Z',
+      });
+      manager.setPublicKey('CERT_OLD_VALID', publicKey, {
+        effectiveTime: '2025-01-01T00:00:00Z',
+        expireTime: '2098-01-01T00:00:00Z',
+      });
+      manager.setPublicKey('CERT_NEWEST', publicKey, {
+        effectiveTime: '2026-01-01T00:00:00Z',
+        expireTime: '2099-06-01T00:00:00Z',
+      });
+
+      expect(manager.getNewestSerial()).toBe('CERT_NEWEST');
+    });
+
+    it('should redact apiV3Key from JSON.stringify and util.inspect', () => {
+      const json = JSON.stringify(manager);
+      expect(json).not.toContain(apiV3Key);
+      expect(manager.toJSON()).toHaveProperty('certificateCount');
     });
   });
 });

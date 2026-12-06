@@ -1,5 +1,6 @@
 import type { WxPayResponse } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /** 服务商批量转账明细输入 */
 export interface PartnerTransferDetailInput {
@@ -190,7 +191,7 @@ export class PartnerTransferBatchService {
     params?: GetPartnerTransferBatchParams,
   ): Promise<WxPayResponse<PartnerTransferBatchEntity>> {
     return this.client.get<PartnerTransferBatchEntity>(
-      `/v3/partner-transfer/batches/batch-id/${batchId}`,
+      `/v3/partner-transfer/batches/batch-id/${encodePathSegment(batchId)}`,
       params as Record<string, unknown>,
     );
   }
@@ -207,7 +208,7 @@ export class PartnerTransferBatchService {
     params?: GetPartnerTransferBatchParams,
   ): Promise<WxPayResponse<PartnerTransferBatchEntity>> {
     return this.client.get<PartnerTransferBatchEntity>(
-      `/v3/partner-transfer/batches/out-batch-no/${outBatchNo}`,
+      `/v3/partner-transfer/batches/out-batch-no/${encodePathSegment(outBatchNo)}`,
       params as Record<string, unknown>,
     );
   }
@@ -224,7 +225,7 @@ export class PartnerTransferBatchService {
     detailId: string,
   ): Promise<WxPayResponse<PartnerTransferDetailEntity>> {
     return this.client.get<PartnerTransferDetailEntity>(
-      `/v3/partner-transfer/batches/batch-id/${batchId}/details/detail-id/${detailId}`,
+      `/v3/partner-transfer/batches/batch-id/${encodePathSegment(batchId)}/details/detail-id/${encodePathSegment(detailId)}`,
     );
   }
 
@@ -240,7 +241,7 @@ export class PartnerTransferBatchService {
     outDetailNo: string,
   ): Promise<WxPayResponse<PartnerTransferDetailEntity>> {
     return this.client.get<PartnerTransferDetailEntity>(
-      `/v3/partner-transfer/batches/out-batch-no/${outBatchNo}/details/out-detail-no/${outDetailNo}`,
+      `/v3/partner-transfer/batches/out-batch-no/${encodePathSegment(outBatchNo)}/details/out-detail-no/${encodePathSegment(outDetailNo)}`,
     );
   }
 }

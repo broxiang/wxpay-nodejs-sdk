@@ -8,6 +8,7 @@ import type {
   AssignSmartGuideRequest,
 } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /**
  * 支付即服务（服务人员）服务
@@ -90,7 +91,7 @@ export class SmartGuideService {
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4012535160
    */
   async update(guideId: string, request: UpdateSmartGuideRequest): Promise<WxPayResponse> {
-    return this.client.patch(`/v3/smartguide/guides/${guideId}`, request);
+    return this.client.patch(`/v3/smartguide/guides/${encodePathSegment(guideId)}`, request);
   }
 
   /**
@@ -105,6 +106,6 @@ export class SmartGuideService {
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4012535161
    */
   async assign(guideId: string, request: AssignSmartGuideRequest): Promise<WxPayResponse> {
-    return this.client.post(`/v3/smartguide/guides/${guideId}/assign`, request);
+    return this.client.post(`/v3/smartguide/guides/${encodePathSegment(guideId)}/assign`, request);
   }
 }

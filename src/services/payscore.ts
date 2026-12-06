@@ -16,6 +16,7 @@ import type {
   CreateRefundResponse,
 } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /**
  * 微信支付分 服务
@@ -99,7 +100,7 @@ export class PayScoreService {
     request: CancelPayScoreOrderRequest,
   ): Promise<WxPayResponse<CancelPayScoreOrderResponse>> {
     return this.client.post<CancelPayScoreOrderResponse>(
-      `/v3/payscore/serviceorder/${outOrderNo}/cancel`,
+      `/v3/payscore/serviceorder/${encodePathSegment(outOrderNo)}/cancel`,
       request,
     );
   }
@@ -124,7 +125,7 @@ export class PayScoreService {
     request: CompletePayScoreOrderRequest,
   ): Promise<WxPayResponse<CompletePayScoreOrderResponse>> {
     return this.client.post<CompletePayScoreOrderResponse>(
-      `/v3/payscore/serviceorder/${outOrderNo}/complete`,
+      `/v3/payscore/serviceorder/${encodePathSegment(outOrderNo)}/complete`,
       request,
     );
   }
@@ -147,7 +148,7 @@ export class PayScoreService {
     request: ModifyPayScoreOrderRequest,
   ): Promise<WxPayResponse<ModifyPayScoreOrderResponse>> {
     return this.client.post<ModifyPayScoreOrderResponse>(
-      `/v3/payscore/serviceorder/${outOrderNo}/modify`,
+      `/v3/payscore/serviceorder/${encodePathSegment(outOrderNo)}/modify`,
       request,
     );
   }
@@ -171,7 +172,7 @@ export class PayScoreService {
     request: SyncPayScoreOrderRequest,
   ): Promise<WxPayResponse<SyncPayScoreOrderResponse>> {
     return this.client.post<SyncPayScoreOrderResponse>(
-      `/v3/payscore/serviceorder/${outOrderNo}/sync`,
+      `/v3/payscore/serviceorder/${encodePathSegment(outOrderNo)}/sync`,
       request,
     );
   }
@@ -202,6 +203,8 @@ export class PayScoreService {
    * @see https://pay.weixin.qq.com/doc/v3/merchant/4012587973
    */
   async queryRefund(outRefundNo: string): Promise<WxPayResponse<CreateRefundResponse>> {
-    return this.client.get<CreateRefundResponse>(`/v3/refund/domestic/refunds/${outRefundNo}`);
+    return this.client.get<CreateRefundResponse>(
+      `/v3/refund/domestic/refunds/${encodePathSegment(outRefundNo)}`,
+    );
   }
 }

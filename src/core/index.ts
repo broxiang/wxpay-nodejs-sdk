@@ -1,3 +1,3 @@
 export { WxPayClient } from './client.js';
-export { CertificateManager } from './certificate.js';
-export type { AutoUpdateOptions } from './certificate.js';
+export { CertificateManager, normalizePlatformCertificate } from './certificate.js';
+export type { AutoUpdateOptions, PlatformCertificateInput } from './certificate.js';

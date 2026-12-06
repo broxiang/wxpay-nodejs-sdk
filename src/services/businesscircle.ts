@@ -7,6 +7,7 @@ import type {
   SyncBusinessCircleParkingStatusRequest,
 } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /**
  * 智慧商圈服务
@@ -56,7 +57,7 @@ export class BusinessCircleService {
     appid: string,
   ): Promise<WxPayResponse<QueryBusinessCircleAuthorizationResponse>> {
     return this.client.get<QueryBusinessCircleAuthorizationResponse>(
-      `/v3/businesscircle/user-authorizations/${openid}`,
+      `/v3/businesscircle/user-authorizations/${encodePathSegment(openid)}`,
       { appid },
     );
   }

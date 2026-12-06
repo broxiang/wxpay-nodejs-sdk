@@ -18,6 +18,7 @@ import type {
   CloseMerchantTransferAuthorizationResponse,
 } from '../types/index.js';
 import { WxPayClient } from '../core/client.js';
+import { encodePathSegment } from '../utils/http.js';
 
 /**
  * 商家转账服务
@@ -71,7 +72,7 @@ export class MerchantTransferService {
     outBillNo: string,
   ): Promise<WxPayResponse<QueryMerchantTransferResponse>> {
     return this.client.get<QueryMerchantTransferResponse>(
-      `/v3/fund-app/mch-transfer/transfer-bills/out-bill-no/${outBillNo}`,
+      `/v3/fund-app/mch-transfer/transfer-bills/out-bill-no/${encodePathSegment(outBillNo)}`,
     );
   }
 
@@ -86,7 +87,7 @@ export class MerchantTransferService {
     transferBillNo: string,
   ): Promise<WxPayResponse<QueryMerchantTransferResponse>> {
     return this.client.get<QueryMerchantTransferResponse>(
-      `/v3/fund-app/mch-transfer/transfer-bills/transfer-bill-no/${transferBillNo}`,
+      `/v3/fund-app/mch-transfer/transfer-bills/transfer-bill-no/${encodePathSegment(transferBillNo)}`,
     );
   }
 
@@ -101,7 +102,7 @@ export class MerchantTransferService {
    */
   async cancelTransfer(outBillNo: string): Promise<WxPayResponse<CancelMerchantTransferResponse>> {
     return this.client.post<CancelMerchantTransferResponse>(
-      `/v3/fund-app/mch-transfer/transfer-bills/out-bill-no/${outBillNo}/cancel`,
+      `/v3/fund-app/mch-transfer/transfer-bills/out-bill-no/${encodePathSegment(outBillNo)}/cancel`,
     );
   }
 
@@ -140,7 +141,7 @@ export class MerchantTransferService {
     outBillNo: string,
   ): Promise<WxPayResponse<QueryMerchantTransferElecSignResponse>> {
     return this.client.get<QueryMerchantTransferElecSignResponse>(
-      `/v3/fund-app/mch-transfer/elecsign/out-bill-no/${outBillNo}`,
+      `/v3/fund-app/mch-transfer/elecsign/out-bill-no/${encodePathSegment(outBillNo)}`,
     );
   }
 
@@ -167,7 +168,7 @@ export class MerchantTransferService {
     transferBillNo: string,
   ): Promise<WxPayResponse<QueryMerchantTransferElecSignResponse>> {
     return this.client.get<QueryMerchantTransferElecSignResponse>(
-      `/v3/fund-app/mch-transfer/elecsign/transfer-bill-no/${transferBillNo}`,
+      `/v3/fund-app/mch-transfer/elecsign/transfer-bill-no/${encodePathSegment(transferBillNo)}`,
     );
   }
 
@@ -221,7 +222,7 @@ export class MerchantTransferService {
     options?: { is_display_authorization?: boolean },
   ): Promise<WxPayResponse<QueryMerchantTransferAuthorizationResponse>> {
     return this.client.get<QueryMerchantTransferAuthorizationResponse>(
-      `/v3/fund-app/mch-transfer/user-confirm-authorization/out-authorization-no/${outAuthorizationNo}`,
+      `/v3/fund-app/mch-transfer/user-confirm-authorization/out-authorization-no/${encodePathSegment(outAuthorizationNo)}`,
       options,
     );
   }
@@ -255,7 +256,7 @@ export class MerchantTransferService {
     outAuthorizationNo: string,
   ): Promise<WxPayResponse<CloseMerchantTransferAuthorizationResponse>> {
     return this.client.post<CloseMerchantTransferAuthorizationResponse>(
-      `/v3/fund-app/mch-transfer/user-confirm-authorization/out-authorization-no/${outAuthorizationNo}/close`,
+      `/v3/fund-app/mch-transfer/user-confirm-authorization/out-authorization-no/${encodePathSegment(outAuthorizationNo)}/close`,
     );
   }
 

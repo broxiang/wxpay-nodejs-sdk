@@ -23,7 +23,7 @@ export interface WxPayErrorDetail {
   }[];
 }
 
-/** 微信支付平台证书信息 */
+/** 微信支付平台证书信息（SDK 驼峰格式） */
 export interface PlatformCertificate {
   /** 序列号 */
   serialNo: string;
@@ -40,6 +40,23 @@ export interface PlatformCertificate {
   };
 }
 
+/** 微信支付平台证书原始响应结构（官方 /v3/certificates 接口 snake_case 格式） */
+export interface RawPlatformCertificate {
+  /** 证书序列号 */
+  serial_no: string;
+  /** 证书启用时间（RFC 3339） */
+  effective_time: string;
+  /** 证书弃用时间（RFC 3339） */
+  expire_time: string;
+  /** 加密后的证书内容 */
+  encrypt_certificate: {
+    algorithm: string;
+    nonce: string;
+    associated_data?: string;
+    ciphertext: string;
+  };
+}
+
 /** SDK 配置选项 */
 export interface WxPayOptions {
   /** 商户号 */
@@ -50,8 +67,8 @@ export interface WxPayOptions {
   serialNo: string;
   /** 商户 API 私钥（PEM 格式字符串或文件路径） */
   privateKey: string | Buffer;
-  /** 微信支付平台证书（可选，不传则自动下载） */
-  platformCertificates?: PlatformCertificate[];
+  /** 微信支付平台证书（可选，兼容官方 snake_case 与 camelCase 格式） */
+  platformCertificates?: (PlatformCertificate | RawPlatformCertificate)[];
   /** 请求超时时间（毫秒），默认 30000 */
   timeout?: number;
   /** 是否使用沙箱环境，默认 false */
@@ -750,8 +767,8 @@ export interface CallbackResource {
   algorithm: string;
   /** 密文 */
   ciphertext: string;
-  /** 附加数据 */
-  associated_data: string;
+  /** 附加数据（官方规范中为可选字段） */
+  associated_data?: string;
   /** 随机串 */
   nonce: string;
 }
@@ -891,18 +908,20 @@ export interface RefundCallbackData {
   };
 }
 
-/** 回调通知头信息 */
+/** 回调通知头信息（兼容大小写 HTTP 请求头及 Node IncomingHttpHeaders） */
 export interface CallbackHeaders {
   /** 微信支付签名 */
-  'wechatpay-signature': string;
+  'wechatpay-signature'?: string;
   /** 微信支付时间戳 */
-  'wechatpay-timestamp': string;
+  'wechatpay-timestamp'?: string;
   /** 微信支付随机数 */
-  'wechatpay-nonce': string;
+  'wechatpay-nonce'?: string;
   /** 微信支付证书序列号 */
-  'wechatpay-serial': string;
+  'wechatpay-serial'?: string;
   /** 签名类型 */
   'wechatpay-signature-type'?: string;
+  /** 兼容任意大小写请求头 */
+  [key: string]: string | string[] | undefined;
 }
 
 // ============= JSAPI 调起支付 =============
@@ -2116,61 +2135,57 @@ export interface PayScoreRefundCallbackData {
 
 // ============= 支付分 - 调起配置 =============
 
-/** 支付分 JSAPI 调起确认订单页所需参数 */
+/** 支付分 JSAPI 调起确认订单页所需参数（官方 HMAC-SHA256 签名规范） */
 export interface PayScoreJsapiBridgeConfig {
-  /** 公众号 AppID */
-  appid: string;
   /** 商户号 */
-  mchid: string;
+  mch_id: string;
   /** 服务ID */
   service_id: string;
   /** 商户服务订单号 */
   out_order_no: string;
-  /** 时间戳 */
+  /** 时间戳（秒） */
   timestamp: string;
   /** 随机字符串 */
   nonce_str: string;
-  /** 签名类型 */
-  sign_type: string;
-  /** 签名 */
+  /** 签名类型，固定为 HMAC-SHA256 */
+  sign_type: 'HMAC-SHA256';
+  /** HMAC-SHA256 签名（大写十六进制） */
   sign: string;
 }
 
-/** 支付分小程序调起确认订单页所需参数 */
+/** 支付分小程序调起确认订单页所需参数（官方 wx.openBusinessView extraData 规范） */
 export interface PayScoreMiniProgramBridgeConfig {
   /** 商户号 */
-  mchid: string;
+  mch_id: string;
   /** 服务ID */
   service_id: string;
   /** 商户服务订单号 */
   out_order_no: string;
-  /** 时间戳 */
+  /** 时间戳（秒） */
   timestamp: string;
   /** 随机字符串 */
   nonce_str: string;
-  /** 签名类型 */
-  sign_type: string;
-  /** 签名 */
+  /** 签名类型，固定为 HMAC-SHA256 */
+  sign_type: 'HMAC-SHA256';
+  /** HMAC-SHA256 签名（大写十六进制） */
   sign: string;
 }
 
-/** 支付分 APP 调起确认订单页所需参数 */
+/** 支付分 APP 调起确认订单页所需参数（官方 OpenSDK 规范） */
 export interface PayScoreAppBridgeConfig {
-  /** 应用 AppID */
-  appid: string;
   /** 商户号 */
-  mchid: string;
+  mch_id: string;
   /** 服务ID */
   service_id: string;
   /** 商户服务订单号 */
   out_order_no: string;
-  /** 时间戳 */
+  /** 时间戳（秒） */
   timestamp: string;
   /** 随机字符串 */
   nonce_str: string;
-  /** 签名类型 */
-  sign_type: string;
-  /** 签名 */
+  /** 签名类型，固定为 HMAC-SHA256 */
+  sign_type: 'HMAC-SHA256';
+  /** HMAC-SHA256 签名（大写十六进制） */
   sign: string;
 }
 
@@ -3837,17 +3852,19 @@ export type ComplaintNegotiationState = 'PENDING_MERCHANT' | 'PENDING_USER' | 'P
  * @see https://pay.weixin.qq.com/doc/v3/merchant/4012533431
  */
 export interface QueryComplaintsParams {
-  /** 投诉开始时间，格式：yyyy-MM-dd HH:mm:ss */
+  /** 投诉开始时间，格式：yyyy-MM-dd */
   begin_date: string;
-  /** 投诉结束时间，格式：yyyy-MM-dd HH:mm:ss */
+  /** 投诉结束时间，格式：yyyy-MM-dd */
   end_date: string;
   /** 投诉状态，不传则查询所有状态 */
   complaint_state?: ComplaintState;
-  /** 商户号 */
+  /** 被诉商户号（官方查询参数名） */
+  complainted_mchid?: string;
+  /** 被诉商户号兼容别名（推荐直接使用 complainted_mchid，传入时将自动映射） */
   mchid?: string;
   /** 分页开始位置 */
   offset?: number;
-  /** 分页大小，默认20，最大50 */
+  /** 分页大小，默认10，最大50 */
   limit?: number;
 }
 
@@ -3971,6 +3988,16 @@ export interface ComplaintNegotiationRecord {
   media_list?: string[];
 }
 
+/** 投诉回复小程序跳转信息 */
+export interface ComplaintMiniProgramJumpInfo {
+  /** 小程序 AppID */
+  appid: string;
+  /** 小程序页面路径 */
+  path: string;
+  /** 展示文案 */
+  text: string;
+}
+
 /**
  * 回复用户请求参数
  *
@@ -3979,10 +4006,18 @@ export interface ComplaintNegotiationRecord {
 export interface ReplyComplaintRequest {
   /** 投诉单号 */
   complaint_id: string;
-  /** 回复内容 */
-  content: string;
-  /** 反馈图片 media_id 列表，最多5张 */
-  media_list?: string[];
+  /** 被诉商户号 */
+  complainted_mchid: string;
+  /** 回复内容（不超过200字符） */
+  response_content: string;
+  /** 反馈图片 media_id 列表，最多4张 */
+  response_images?: string[];
+  /** 跳转链接 */
+  jump_url?: string;
+  /** 跳转链接文案 */
+  jump_url_text?: string;
+  /** 跳转小程序信息 */
+  mini_program_jump_info?: ComplaintMiniProgramJumpInfo;
 }
 
 /**
@@ -3993,12 +4028,8 @@ export interface ReplyComplaintRequest {
 export interface CompleteComplaintRequest {
   /** 投诉单号 */
   complaint_id: string;
-  /** 投诉单关联的微信支付订单号 */
-  transaction_id?: string;
-  /** 处理完成备注 */
-  solution?: string;
-  /** 反馈图片 media_id 列表，最多5张 */
-  media_list?: string[];
+  /** 被诉商户号 */
+  complainted_mchid: string;
 }
 
 /**
@@ -4009,14 +4040,16 @@ export interface CompleteComplaintRequest {
 export interface UpdateComplaintRefundRequest {
   /** 投诉单号 */
   complaint_id: string;
-  /** 投诉单关联的微信支付订单号 */
-  transaction_id: string;
-  /** 商户退款单号 */
-  out_refund_no: string;
-  /** 退款金额，单位：分 */
-  refund_amount: number;
-  /** 反馈图片 media_id 列表，最多5张 */
-  media_list?: string[];
+  /** 审批动作：APPROVE 同意退款 / REJECT 拒绝退款 */
+  action: 'APPROVE' | 'REJECT';
+  /** 预计发起退款时间（天数，同意退款时选填） */
+  launch_refund_day?: number;
+  /** 拒绝退款原因（拒绝退款时必填） */
+  reject_reason?: string;
+  /** 拒绝退款举证图片 media_id 列表（最多4张） */
+  reject_media_list?: string[];
+  /** 备注 */
+  remark?: string;
 }
 
 /**
@@ -4027,10 +4060,20 @@ export interface UpdateComplaintRefundRequest {
 export interface ReplyImmediateServiceRequest {
   /** 投诉单号 */
   complaint_id: string;
+  /** 被诉商户号 */
+  complainted_mchid: string;
   /** 回复内容 */
-  content: string;
-  /** 反馈图片 media_id 列表，最多5张 */
-  media_list?: string[];
+  response_content: string;
+  /** 反馈图片 media_id 列表，最多4张 */
+  response_images?: string[];
+  /** 跳转链接 */
+  jump_url?: string;
+  /** 跳转链接文案 */
+  jump_url_text?: string;
+  /** 跳转小程序信息 */
+  mini_program_jump_info?: ComplaintMiniProgramJumpInfo;
+  /** 幂等业务单号 */
+  idempotent_id?: string;
 }
 
 /**
@@ -4049,10 +4092,8 @@ export interface UploadComplaintImageResponse {
  * @see https://pay.weixin.qq.com/doc/v3/merchant/4012458679
  */
 export interface ComplaintCallbackUrlRequest {
-  /** 回调通知地址 */
+  /** 回调通知地址（HTTPS） */
   url: string;
-  /** 商户号 */
-  mchid: string;
 }
 
 /**
@@ -4562,8 +4603,74 @@ export interface QueryPayGiftActivityResponse {
  * @see https://pay.weixin.qq.com/doc/v3/merchant/4012466149
  */
 export interface GetPayGiftActivityMerchantsResponse {
+  /** 活动ID */
+  activity_id?: string;
   /** 发券商户号列表 */
+  data?: {
+    mchid: string;
+    merchant_name?: string;
+    create_time?: string;
+    update_time?: string;
+  }[];
+  /** 发券商户号列表（简化字段兼容） */
+  merchant_id_list?: string[];
+  /** 总数 */
+  total_count?: number;
+  /** 分页偏移 */
+  offset?: number;
+  /** 分页大小 */
+  limit?: number;
+}
+
+/** 新增支付有礼活动发券商户号请求参数 */
+export interface AddPayGiftActivityMerchantsRequest {
+  /** 新增发券商户号列表 */
   merchant_id_list: string[];
+  /** 商户请求单号（幂等键） */
+  add_request_no: string;
+}
+
+/** 删除支付有礼活动发券商户号请求参数 */
+export interface DeletePayGiftActivityMerchantsRequest {
+  /** 删除发券商户号列表 */
+  merchant_id_list: string[];
+  /** 商户请求单号（幂等键） */
+  delete_request_no: string;
+}
+
+/** 支付有礼活动发券商户号变更响应 */
+export interface PayGiftActivityMerchantsMutationResponse {
+  /** 活动ID */
+  activity_id: string;
+  /** 校验失败的商户列表 */
+  invalid_merchant_id_list?: {
+    mchid: string;
+    invalid_reason?: string;
+  }[];
+  /** 添加时间 */
+  add_time?: string;
+  /** 删除时间 */
+  delete_time?: string;
+}
+
+/** 医保退款通知请求参数 */
+export interface NotifyMedInsRefundRequest {
+  /** 医保自费混合订单号 */
+  mix_trade_no: string;
+  /** 商户退款单号 */
+  out_refund_no: string;
+  /** 医保退款总金额（分） */
+  med_refund_total_fee: number;
+  /** 医保统筹退款金额（分） */
+  med_refund_gov_fee?: number;
+  /** 医保个账退款金额（分） */
+  med_refund_self_fee?: number;
+  /** 医保其他退款金额（分） */
+  med_refund_other_fee?: number;
+  /** 医疗机构编码 */
+  med_inst_no?: string;
+  /** 医保退款渠道 */
+  med_refund_channel?: string;
 }
 
 /**
@@ -5004,15 +5111,13 @@ export interface BusinessCircleRefundCallbackData {
 // ============= 支付分 - 订单详情页 =============
 
 /**
- * 支付分 JSAPI 调起订单详情页配置
+ * 支付分 JSAPI 调起订单详情页配置（官方 HMAC-SHA256 签名规范）
  *
  * @see https://pay.weixin.qq.com/doc/v3/merchant/4012587945
  */
 export interface PayScoreDetailJsapiBridgeConfig {
-  /** 公众账号ID */
-  appid: string;
   /** 商户号 */
-  mchid: string;
+  mch_id: string;
   /** 服务ID */
   service_id: string;
   /** 商户服务订单号 */
@@ -5021,20 +5126,20 @@ export interface PayScoreDetailJsapiBridgeConfig {
   timestamp: string;
   /** 随机字符串 */
   nonce_str: string;
-  /** 签名方式 */
-  sign_type: 'RSA';
-  /** 签名 */
+  /** 签名方式，固定为 HMAC-SHA256 */
+  sign_type: 'HMAC-SHA256';
+  /** HMAC-SHA256 签名（大写十六进制） */
   sign: string;
 }
 
 /**
- * 支付分小程序调起订单详情页配置
+ * 支付分小程序调起订单详情页配置（官方 HMAC-SHA256 签名规范）
  *
  * @see https://pay.weixin.qq.com/doc/v3/merchant/4012587949
  */
 export interface PayScoreDetailMiniProgramBridgeConfig {
   /** 商户号 */
-  mchid: string;
+  mch_id: string;
   /** 服务ID */
   service_id: string;
   /** 商户服务订单号 */
@@ -5043,22 +5148,20 @@ export interface PayScoreDetailMiniProgramBridgeConfig {
   timestamp: string;
   /** 随机字符串 */
   nonce_str: string;
-  /** 签名方式 */
-  sign_type: 'RSA';
-  /** 签名 */
+  /** 签名方式，固定为 HMAC-SHA256 */
+  sign_type: 'HMAC-SHA256';
+  /** HMAC-SHA256 签名（大写十六进制） */
   sign: string;
 }
 
 /**
- * 支付分 APP 调起订单详情页配置
+ * 支付分 APP 调起订单详情页配置（官方 HMAC-SHA256 签名规范）
  *
  * @see https://pay.weixin.qq.com/doc/v3/merchant/4012587909
  */
 export interface PayScoreDetailAppBridgeConfig {
-  /** 公众账号ID */
-  appid: string;
   /** 商户号 */
-  mchid: string;
+  mch_id: string;
   /** 服务ID */
   service_id: string;
   /** 商户服务订单号 */
@@ -5067,9 +5170,9 @@ export interface PayScoreDetailAppBridgeConfig {
   timestamp: string;
   /** 随机字符串 */
   nonce_str: string;
-  /** 签名方式 */
-  sign_type: 'RSA';
-  /** 签名 */
+  /** 签名方式，固定为 HMAC-SHA256 */
+  sign_type: 'HMAC-SHA256';
+  /** HMAC-SHA256 签名（大写十六进制） */
   sign: string;
 }
 
@@ -5095,51 +5198,56 @@ export interface UploadMarketingImageRequest {
  * @see https://pay.weixin.qq.com/doc/v3/merchant/4012286130
  */
 export interface UploadMarketingImageResponse {
-  /** 媒体文件标识 */
-  media_id: string;
+  /** 媒体文件标识（商户图片上传返回） */
+  media_id?: string;
+  /** 媒体图片 URL（营销图片上传返回） */
+  media_url?: string;
 }
 
 // ============= 医保支付 - Bridge 配置 =============
 
 /**
- * 医保支付小程序调起配置
+ * 医保支付小程序调起配置（wx.requestMedicalInsurancePay）
  *
  * @see https://pay.weixin.qq.com/doc/v3/merchant/4016781466
  */
 export interface MedInsMiniProgramBridgeConfig {
-  /** 跳转小程序的 appId */
+  /** 医保自费混合订单号 */
+  mixTradeNo: string;
+  /** 小程序 AppID */
   appId: string;
-  /** 跳转小程序的路径 */
-  path: string;
-  /** 传递给目标小程序的数据 */
-  extraData: {
-    /** 商户号 */
-    mchid: string;
-    /** 医保自费混合订单号 */
-    mix_trade_no: string;
-  };
+  /** 时间戳（秒） */
+  timeStamp: string;
+  /** 随机字符串 */
+  nonceStr: string;
+  /** 订单详情扩展字符串，格式 prepay_id=xxx */
+  package: string;
+  /** 签名方式，固定 RSA */
+  signType: 'RSA';
+  /** RSA 签名 */
+  paySign: string;
 }
 
 /**
- * 医保支付 JSAPI 调起配置
+ * 医保支付 JSAPI 调起配置（wx.requestMedicalInsurancePay / WeixinJSBridge）
  *
  * @see https://pay.weixin.qq.com/doc/v3/merchant/4016781466
  */
 export interface MedInsJsapiBridgeConfig {
-  /** 公众账号ID */
-  appid: string;
-  /** 商户号 */
-  mchid: string;
   /** 医保自费混合订单号 */
-  mix_trade_no: string;
+  mixTradeNo: string;
+  /** 公众号/应用 AppID */
+  appId: string;
   /** 时间戳（秒） */
-  timestamp: string;
+  timeStamp: string;
   /** 随机字符串 */
-  nonce_str: string;
-  /** 签名方式 */
-  sign_type: 'RSA';
-  /** 签名 */
-  sign: string;
+  nonceStr: string;
+  /** 订单详情扩展字符串，格式 prepay_id=xxx */
+  package: string;
+  /** 签名方式，固定 RSA */
+  signType: 'RSA';
+  /** RSA 签名 */
+  paySign: string;
 }
 
 // ============= 服务商 JSAPI 支付 =============
@@ -5284,4 +5392,199 @@ export interface PartnerQueryOrderResponse {
 export interface PartnerCloseOrderRequest {
   sp_mchid: string;
   sub_mchid: string;
+}
+
+// ============= 点金计划（GoldPlan） =============
+
+/** 点金计划管理请求参数 */
+export interface ChangeGoldPlanStatusRequest {
+  /** 特约商户号 */
+  sub_mchid: string;
+  /** 操作类型：OPEN 开通 / CLOSE 关闭 */
+  operation_type: 'OPEN' | 'CLOSE';
+  /** 操作业务场景（可选） */
+  operation_pay_scene?: string;
+}
+
+/** 商家小票管理请求参数 */
+export interface ChangeCustomPageStatusRequest {
+  /** 特约商户号 */
+  sub_mchid: string;
+  /** 操作类型：OPEN 开通 / CLOSE 关闭 */
+  operation_type: 'OPEN' | 'CLOSE';
+}
+
+/** 同业过滤标签设置请求参数 */
+export interface SetAdvertisingIndustryFilterRequest {
+  /** 特约商户号 */
+  sub_mchid: string;
+  /** 同业过滤标签值（最多3个） */
+  advertising_industry_filters: string[];
+}
+
+/** 开通/关闭广告展示请求参数 */
+export interface GoldPlanAdvertisingShowRequest {
+  /** 特约商户号 */
+  sub_mchid: string;
+  /** 同业过滤标签值（开通时可选） */
+  advertising_industry_filters?: string[];
+}
+
+/** 点金计划响应 */
+export interface GoldPlanStatusResponse {
+  /** 特约商户号 */
+  sub_mchid: string;
+}
+
+// ============= 爱心餐（LoveFeast） =============
+
+/** 查询用户爱心餐订单列表参数 */
+export interface ListLoveFeastUserOrdersParams {
+  /** 分页开始位置 */
+  offset?: number;
+  /** 分页大小 */
+  limit?: number;
+}
+
+// ============= 品牌小店 / 零售小店活动（RetailStore） =============
+
+/** 零售小店活动业务代理请求参数 */
+export interface RetailStoreRepresentativeRequest {
+  /** 业务代理 openid */
+  openid: string;
+  /** 商户号（可选） */
+  mchid?: string;
+}
+
+/** 零售小店活动门店批量新增/删除请求参数 */
+export interface RetailStoreBatchStoresRequest {
+  /** 门店信息列表 */
+  stores: {
+    store_code: string;
+    store_name?: string;
+  }[];
+  /** 商户号（可选） */
+  mchid?: string;
+}
+
+/** 零售小店活动物料生成请求参数 */
+export interface CreateRetailStoreMaterialsRequest {
+  /** 活动ID */
+  activity_id?: string;
+  /** 外部请求单号 */
+  out_request_no: string;
+  /** 物料数量 */
+  material_num: number;
+  [key: string]: unknown;
+}
+
+// ============= 商家券（Busifavor） =============
+
+/** 核销用户商家券请求参数 */
+export interface UseBusifavorCouponRequest {
+  /** 券 code */
+  coupon_code: string;
+  /** 批次号 */
+  stock_id?: string;
+  /** 公众账号 ID */
+  appid: string;
+  /** 请求核销时间（RFC 3339） */
+  use_time: string;
+  /** 核销请求单据号（幂等键） */
+  use_request_no: string;
+  /** 用户 openid（可选） */
+  openid?: string;
+}
+
+/** 退券请求参数 */
+export interface ReturnBusifavorCouponRequest {
+  /** 券 code */
+  coupon_code: string;
+  /** 批次号 */
+  stock_id: string;
+  /** 退券请求单据号（幂等键） */
+  return_request_no: string;
+}
+
+/** 使券失效请求参数 */
+export interface DeactivateBusifavorCouponRequest {
+  /** 券 code */
+  coupon_code: string;
+  /** 批次号 */
+  stock_id: string;
+  /** 失效请求单据号（幂等键） */
+  deactivate_request_no: string;
+  /** 失效原因 */
+  deactivate_reason?: string;
+}
+
+/** 修改商家券批次预算请求参数 */
+export interface UpdateBusifavorStockBudgetRequest {
+  /** 目标最大发放个数（与 target_max_coupons_by_day 二选一） */
+  target_max_coupons?: number;
+  /** 目标单天发放上限个数 */
+  target_max_coupons_by_day?: number;
+  /** 当前批次最大发放个数 */
+  current_max_coupons?: number;
+  /** 当前单天发放上限个数 */
+  current_max_coupons_by_day?: number;
+  /** 修改预算请求单据号（幂等键） */
+  modify_budget_request_no: string;
+}
+
+/** 关联/取消关联订单信息请求参数 */
+export interface AssociateBusifavorOrderRequest {
+  /** 批次号 */
+  stock_id: string;
+  /** 券 code */
+  coupon_code: string;
+  /** 关联的商户订单号 */
+  out_trade_no: string;
+  /** 商户请求单号（幂等键） */
+  out_request_no: string;
+}
+
+// ============= 智慧交通 / ETC 授权代扣（Vehicle ETC） =============
+
+/** 预开通用户 ETC 扣费请求参数 */
+export interface EtcPreopenRequest {
+  /** 公众账号 ID */
+  appid: string;
+  /** 子商户号（服务商模式可选） */
+  sub_mchid?: string;
+  /** 用户标识 */
+  openid: string;
+  /** 绑定计划 ID */
+  plan_id: string;
+  /** 车牌号 */
+  plate_number: string;
+  /** 车牌颜色 */
+  plate_color?: string;
+  /** 授权扣费场景标识 */
+  etc_device_id?: string;
+  [key: string]: unknown;
+}
+
+/** ETC 高速场景商户扣款请求参数 */
+export interface EtcHighwayTransactionRequest {
+  /** 商户订单号 */
+  out_trade_no: string;
+  /** 公众账号 ID */
+  appid: string;
+  /** 子商户号（服务商模式可选） */
+  sub_mchid?: string;
+  /** 签约协议号 */
+  contract_id: string;
+  /** 商品描述 */
+  description: string;
+  /** 通知地址 */
+  notify_url?: string;
+  /** 订单金额 */
+  amount: {
+    total: number;
+    currency?: string;
+  };
+  /** 高速通行场景信息 */
+  highway_info?: Record<string, unknown>;
+  [key: string]: unknown;
 }

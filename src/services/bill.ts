@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import type { WxPayClient } from '../core/client.js';
+import { ValidationException } from '../utils/exceptions.js';
 import type {
   WxPayResponse,
   TradeBillParams,
@@ -193,17 +194,17 @@ export class BillService {
   }
 
   /**
-   * 下载账单文件并自动解压、校验摘要
+   * 下载账单文件并自动校验摘要、解压
    *
-   * 封装了完整的账单下载流程：
-   * 1. 下载原始文件
-   * 2. 自动检测并解压 GZIP 格式
-   * 3. 可选：与申请账单返回的 hash_value 进行 SHA-1 摘要校验
+   * 严格遵循微信支付官方账单下载规范：
+   * 1. 下载原始文件（若申请时指定了 `tar_type: 'GZIP'`，则为原始压缩字节流）
+   * 2. **在解压前**对原始下载字节流计算 SHA-1，与申请账单返回的 `hash_value` 进行比对
+   * 3. 校验通过后，自动检测 GZIP 魔数（`0x1f 0x8b`）并解压返回明文账单 Buffer
    *
    * @param downloadUrl - 申请账单接口返回的 download_url
    * @param expectedDigest - 期望的 SHA-1 摘要值（来自申请账单接口返回的 hash_value）
    * @returns 包含解压后账单文件 Buffer 的响应
-   * @throws 如果摘要校验失败
+   * @throws ValidationException 如果 SHA-1 摘要校验失败
    *
    * @example
    * ```ts
@@ -218,19 +219,22 @@ export class BillService {
     expectedDigest?: string,
   ): Promise<WxPayResponse<Buffer>> {
     const response = await this.client.downloadRaw(downloadUrl);
-    let data = response.data;
+    const rawData = response.data;
 
-    // GZIP 解压
-    if (data.length >= 2 && data[0] === 0x1f && data[1] === 0x8b) {
-      data = zlib.gunzipSync(data);
+    // 1. 按微信支付官方规范：先对原始下载字节（解压前）校验 SHA-1 摘要
+    if (expectedDigest) {
+      const actualDigest = crypto.createHash('sha1').update(rawData).digest('hex');
+      if (actualDigest.toLowerCase() !== expectedDigest.toLowerCase()) {
+        throw new ValidationException(
+          `账单摘要校验失败: 期望 ${expectedDigest}, 实际 ${actualDigest}`,
+        );
+      }
     }
 
-    // SHA-1 摘要校验
-    if (expectedDigest) {
-      const actualDigest = crypto.createHash('sha1').update(data).digest('hex');
-      if (actualDigest.toLowerCase() !== expectedDigest.toLowerCase()) {
-        throw new Error(`账单摘要校验失败: 期望 ${expectedDigest}, 实际 ${actualDigest}`);
-      }
+    // 2. 摘要校验通过后再进行 GZIP 解压
+    let data = rawData;
+    if (rawData.length >= 2 && rawData[0] === 0x1f && rawData[1] === 0x8b) {
+      data = zlib.gunzipSync(rawData);
     }
 
     return { ...response, data };

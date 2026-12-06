@@ -13,7 +13,7 @@ vi.mock('../../src/core/client.js', () => ({
 
 const MockWxPayClient = WxPayClient as unknown as ReturnType<typeof vi.fn>;
 
-describe('GoldPlanService', () => {
+describe('GoldPlanService (点金计划官方 API v3)', () => {
   let service: GoldPlanService;
   let mockClient: {
     post: ReturnType<typeof vi.fn>;
@@ -33,45 +33,81 @@ describe('GoldPlanService', () => {
     service = new GoldPlanService(mockClient as unknown as WxPayClient);
   });
 
-  it('should query balance', async () => {
-    mockClient.get.mockResolvedValue({ data: { available_amount: 100 } });
-    const result = await service.queryBalance('1900000100');
-    expect(mockClient.get).toHaveBeenCalledWith('/v3/merchant/fund/balance/1900000100');
-    expect(result.data.available_amount).toBe(100);
-  });
-
-  it('should query flow', async () => {
-    mockClient.get.mockResolvedValue({ data: [] });
-    const result = await service.queryFlow('1900000100', { limit: 10 });
-    expect(mockClient.get).toHaveBeenCalledWith('/v3/merchant/fund/flow', {
-      mchid: '1900000100',
-      limit: 10,
+  it('should change gold plan status', async () => {
+    mockClient.post.mockResolvedValue({
+      status: 200,
+      headers: {},
+      data: { sub_mchid: '1900000109' },
     });
-    expect(result.data).toEqual([]);
+    const result = await service.changeGoldPlanStatus({
+      sub_mchid: '1900000109',
+      operation_type: 'OPEN',
+    });
+    expect(mockClient.post).toHaveBeenCalledWith('/v3/goldplan/merchants/changegoldplanstatus', {
+      sub_mchid: '1900000109',
+      operation_type: 'OPEN',
+    });
+    expect(result.data.sub_mchid).toBe('1900000109');
   });
 
-  it('should query flow without params', async () => {
-    mockClient.get.mockResolvedValue({ data: [] });
-    await service.queryFlow('1900000100');
-    expect(mockClient.get).toHaveBeenCalledWith('/v3/merchant/fund/flow', {
-      mchid: '1900000100',
+  it('should change custom page status', async () => {
+    mockClient.post.mockResolvedValue({
+      status: 200,
+      headers: {},
+      data: { sub_mchid: '1900000109' },
+    });
+    const result = await service.changeCustomPageStatus({
+      sub_mchid: '1900000109',
+      operation_type: 'OPEN',
+    });
+    expect(mockClient.post).toHaveBeenCalledWith('/v3/goldplan/merchants/changecustompagestatus', {
+      sub_mchid: '1900000109',
+      operation_type: 'OPEN',
+    });
+    expect(result.data.sub_mchid).toBe('1900000109');
+  });
+
+  it('should set advertising industry filter', async () => {
+    mockClient.post.mockResolvedValue({ status: 204, headers: {}, data: undefined });
+    await service.setAdvertisingIndustryFilter({
+      sub_mchid: '1900000109',
+      advertising_industry_filters: ['E_COMMERCE', 'FOOD'],
+    });
+    expect(mockClient.post).toHaveBeenCalledWith(
+      '/v3/goldplan/merchants/set-advertising-industry-filter',
+      {
+        sub_mchid: '1900000109',
+        advertising_industry_filters: ['E_COMMERCE', 'FOOD'],
+      },
+    );
+  });
+
+  it('should open advertising show', async () => {
+    mockClient.post.mockResolvedValue({ status: 204, headers: {}, data: undefined });
+    await service.openAdvertisingShow({
+      sub_mchid: '1900000109',
+      advertising_industry_filters: ['E_COMMERCE'],
+    });
+    expect(mockClient.post).toHaveBeenCalledWith('/v3/goldplan/merchants/open-advertising-show', {
+      sub_mchid: '1900000109',
+      advertising_industry_filters: ['E_COMMERCE'],
     });
   });
 
-  it('should query status', async () => {
-    mockClient.get.mockResolvedValue({ data: { status: 'NORMAL' } });
-    const result = await service.queryStatus('1900000100');
-    expect(mockClient.get).toHaveBeenCalledWith('/v3/merchant/fund/status/1900000100');
-    expect(result.data.status).toBe('NORMAL');
+  it('should close advertising show', async () => {
+    mockClient.post.mockResolvedValue({ status: 204, headers: {}, data: undefined });
+    await service.closeAdvertisingShow({ sub_mchid: '1900000109' });
+    expect(mockClient.post).toHaveBeenCalledWith('/v3/goldplan/merchants/close-advertising-show', {
+      sub_mchid: '1900000109',
+    });
   });
 });
 
-describe('LoveFeastService', () => {
+describe('LoveFeastService (爱心餐官方 API v3)', () => {
   let service: LoveFeastService;
   let mockClient: {
     post: ReturnType<typeof vi.fn>;
     get: ReturnType<typeof vi.fn>;
-    put: ReturnType<typeof vi.fn>;
     mchid: string;
   };
 
@@ -79,63 +115,48 @@ describe('LoveFeastService', () => {
     mockClient = {
       post: vi.fn(),
       get: vi.fn(),
-      put: vi.fn(),
       mchid: '1900000100',
     };
     MockWxPayClient.mockImplementation(() => mockClient);
     service = new LoveFeastService(mockClient as unknown as WxPayClient);
   });
 
-  it('should create brand', async () => {
-    mockClient.post.mockResolvedValue({ data: { brand_id: 'brand-001' } });
-    const result = await service.createBrand({ out_request_no: 'REQ001' });
-    expect(mockClient.post).toHaveBeenCalledWith('/v3/lovefeast/brands', {
-      out_request_no: 'REQ001',
+  it('should get brand info', async () => {
+    mockClient.get.mockResolvedValue({ data: { brand_id: '2250' } });
+    const result = await service.getBrand('2250');
+    expect(mockClient.get).toHaveBeenCalledWith('/v3/lovefeast/brands/2250');
+    expect(result.data.brand_id).toBe('2250');
+  });
+
+  it('should list user orders by brand id', async () => {
+    mockClient.get.mockResolvedValue({ data: { data: [] } });
+    const result = await service.listUserOrders('oUpF8uMuAJO_M2pxb1Q9zNjWeS6o', '2250', {
+      offset: 0,
+      limit: 10,
     });
-    expect(result.data.brand_id).toBe('brand-001');
-  });
-
-  it('should query brand', async () => {
-    mockClient.get.mockResolvedValue({ data: { brand_id: 'brand-001' } });
-    const result = await service.queryBrand('brand-001');
-    expect(mockClient.get).toHaveBeenCalledWith('/v3/lovefeast/brands/brand-001');
-    expect(result.data.brand_id).toBe('brand-001');
-  });
-
-  it('should create order', async () => {
-    mockClient.post.mockResolvedValue({ data: { order_id: 'order-001' } });
-    const result = await service.createOrder({ out_request_no: 'REQ002' });
-    expect(mockClient.post).toHaveBeenCalledWith('/v3/lovefeast/orders', {
-      out_request_no: 'REQ002',
-    });
-    expect(result.data.order_id).toBe('order-001');
-  });
-
-  it('should query order', async () => {
-    mockClient.get.mockResolvedValue({ data: { order_id: 'order-001' } });
-    const result = await service.queryOrder('ORDER001');
     expect(mockClient.get).toHaveBeenCalledWith(
-      '/v3/lovefeast/orders/out-trade-no/ORDER001',
-      undefined,
+      '/v3/lovefeast/users/oUpF8uMuAJO_M2pxb1Q9zNjWeS6o/orders/brand-id/2250',
+      { offset: 0, limit: 10 },
     );
-    expect(result.data.order_id).toBe('order-001');
+    expect(result.data).toEqual({ data: [] });
   });
 
-  it('should query order with params', async () => {
-    mockClient.get.mockResolvedValue({ data: { order_id: 'order-001' } });
-    await service.queryOrder('ORDER001', { mchid: '1900000100' });
-    expect(mockClient.get).toHaveBeenCalledWith('/v3/lovefeast/orders/out-trade-no/ORDER001', {
-      mchid: '1900000100',
-    });
+  it('should get single user order by out_trade_no', async () => {
+    mockClient.get.mockResolvedValue({ data: { out_trade_no: 'ORDER001' } });
+    const result = await service.getUserOrder('oUpF8uMuAJO_M2pxb1Q9zNjWeS6o', 'ORDER001');
+    expect(mockClient.get).toHaveBeenCalledWith(
+      '/v3/lovefeast/users/oUpF8uMuAJO_M2pxb1Q9zNjWeS6o/orders/out-trade-no/ORDER001',
+    );
+    expect(result.data.out_trade_no).toBe('ORDER001');
   });
 });
 
-describe('MerchantExclusiveCouponService', () => {
+describe('MerchantExclusiveCouponService (商家券官方 API v3)', () => {
   let service: MerchantExclusiveCouponService;
   let mockClient: {
     post: ReturnType<typeof vi.fn>;
     get: ReturnType<typeof vi.fn>;
-    put: ReturnType<typeof vi.fn>;
+    patch: ReturnType<typeof vi.fn>;
     mchid: string;
   };
 
@@ -143,7 +164,7 @@ describe('MerchantExclusiveCouponService', () => {
     mockClient = {
       post: vi.fn(),
       get: vi.fn(),
-      put: vi.fn(),
+      patch: vi.fn(),
       mchid: '1900000100',
     };
     MockWxPayClient.mockImplementation(() => mockClient);
@@ -153,46 +174,119 @@ describe('MerchantExclusiveCouponService', () => {
   it('should create coupon stock', async () => {
     mockClient.post.mockResolvedValue({ data: { stock_id: 'stock-001' } });
     const result = await service.createCouponStock({ out_request_no: 'REQ001' });
-    expect(mockClient.post).toHaveBeenCalled();
+    expect(mockClient.post).toHaveBeenCalledWith('/v3/marketing/busifavor/stocks', {
+      out_request_no: 'REQ001',
+    });
     expect(result.data.stock_id).toBe('stock-001');
   });
 
   it('should query coupon stock', async () => {
     mockClient.get.mockResolvedValue({ data: { stock_id: 'stock-001' } });
     const result = await service.queryCouponStock('stock-001');
-    expect(mockClient.get).toHaveBeenCalled();
+    expect(mockClient.get).toHaveBeenCalledWith('/v3/marketing/busifavor/stocks/stock-001');
     expect(result.data.stock_id).toBe('stock-001');
   });
 
-  it('should send coupon', async () => {
-    mockClient.post.mockResolvedValue({ data: { coupon_id: 'c-001' } });
-    const result = await service.sendCoupon({
+  it('should use coupon via official /coupons/use endpoint', async () => {
+    mockClient.post.mockResolvedValue({ data: { stock_id: 'stock-001' } });
+    const req = {
+      coupon_code: 'CODE001',
       stock_id: 'stock-001',
-      out_request_no: 'REQ002',
-      openid: 'user-001',
-    });
-    expect(mockClient.post).toHaveBeenCalled();
-    expect(result.data.coupon_id).toBe('c-001');
+      appid: 'wx123456',
+      use_time: '2024-01-15T10:00:00+08:00',
+      use_request_no: 'USE001',
+    };
+    const result = await service.useCoupon(req);
+    expect(mockClient.post).toHaveBeenCalledWith('/v3/marketing/busifavor/coupons/use', req);
+    expect(result.data.stock_id).toBe('stock-001');
   });
 
   it('should query user coupons', async () => {
-    mockClient.get.mockResolvedValue({ data: [] });
-    const result = await service.queryUserCoupons('user-001');
-    expect(mockClient.get).toHaveBeenCalled();
-    expect(result.data).toEqual([]);
+    mockClient.get.mockResolvedValue({ data: { data: [] } });
+    const result = await service.queryUserCoupons('user-001', { appid: 'wx123456', limit: 10 });
+    expect(mockClient.get).toHaveBeenCalledWith('/v3/marketing/busifavor/users/user-001/coupons', {
+      appid: 'wx123456',
+      limit: 10,
+    });
+    expect(result.data).toEqual({ data: [] });
   });
 
-  it('should query user coupons with params', async () => {
-    mockClient.get.mockResolvedValue({ data: [] });
-    await service.queryUserCoupons('user-001', { limit: 10 });
-    expect(mockClient.get).toHaveBeenCalled();
+  it('should query single user coupon with openid, couponCode, and appid', async () => {
+    mockClient.get.mockResolvedValue({ data: { coupon_code: 'CODE001' } });
+    const result = await service.queryUserCoupon('user-001', 'CODE001', 'wx123456');
+    expect(mockClient.get).toHaveBeenCalledWith(
+      '/v3/marketing/busifavor/users/user-001/coupons/CODE001/appids/wx123456',
+    );
+    expect(result.data.coupon_code).toBe('CODE001');
   });
 
-  it('should query coupon', async () => {
-    mockClient.get.mockResolvedValue({ data: { coupon_id: 'c-001' } });
-    const result = await service.queryCoupon('c-001');
-    expect(mockClient.get).toHaveBeenCalled();
-    expect(result.data.coupon_id).toBe('c-001');
+  it('should return coupon', async () => {
+    mockClient.post.mockResolvedValue({
+      data: { wechatpay_return_time: '2024-01-15T11:00:00+08:00' },
+    });
+    await service.returnCoupon({
+      coupon_code: 'CODE001',
+      stock_id: 'stock-001',
+      return_request_no: 'RET001',
+    });
+    expect(mockClient.post).toHaveBeenCalledWith('/v3/marketing/busifavor/coupons/return', {
+      coupon_code: 'CODE001',
+      stock_id: 'stock-001',
+      return_request_no: 'RET001',
+    });
+  });
+
+  it('should deactivate coupon', async () => {
+    mockClient.post.mockResolvedValue({
+      data: { wechatpay_deactivate_time: '2024-01-15T11:00:00+08:00' },
+    });
+    await service.deactivateCoupon({
+      coupon_code: 'CODE001',
+      stock_id: 'stock-001',
+      deactivate_request_no: 'DEACT001',
+      deactivate_reason: '退货作废',
+    });
+    expect(mockClient.post).toHaveBeenCalledWith('/v3/marketing/busifavor/coupons/deactivate', {
+      coupon_code: 'CODE001',
+      stock_id: 'stock-001',
+      deactivate_request_no: 'DEACT001',
+      deactivate_reason: '退货作废',
+    });
+  });
+
+  it('should update stock budget', async () => {
+    mockClient.patch.mockResolvedValue({ data: { max_coupons: 200 } });
+    await service.updateStockBudget('stock-001', {
+      target_max_coupons: 200,
+      current_max_coupons: 100,
+      modify_budget_request_no: 'BUD001',
+    });
+    expect(mockClient.patch).toHaveBeenCalledWith(
+      '/v3/marketing/busifavor/stocks/stock-001/budget',
+      {
+        target_max_coupons: 200,
+        current_max_coupons: 100,
+        modify_budget_request_no: 'BUD001',
+      },
+    );
+  });
+
+  it('should associate and disassociate order', async () => {
+    mockClient.post.mockResolvedValue({ data: {} });
+    const req = {
+      stock_id: 'stock-001',
+      coupon_code: 'CODE001',
+      out_trade_no: 'ORDER001',
+      out_request_no: 'ASSOC001',
+    };
+    await service.associateOrder(req);
+    expect(mockClient.post).toHaveBeenCalledWith('/v3/marketing/busifavor/coupons/associate', req);
+
+    await service.disassociateOrder(req);
+    expect(mockClient.post).toHaveBeenCalledWith(
+      '/v3/marketing/busifavor/coupons/disassociate',
+      req,
+    );
   });
 });
 
@@ -284,13 +378,13 @@ describe('PayrollCardService', () => {
   });
 });
 
-describe('RetailStoreService', () => {
+describe('RetailStoreService (零售小店活动官方 API v3)', () => {
   let service: RetailStoreService;
   let mockClient: {
     post: ReturnType<typeof vi.fn>;
     get: ReturnType<typeof vi.fn>;
     put: ReturnType<typeof vi.fn>;
-    patch: ReturnType<typeof vi.fn>;
+    delete: ReturnType<typeof vi.fn>;
     mchid: string;
   };
 
@@ -299,54 +393,78 @@ describe('RetailStoreService', () => {
       post: vi.fn(),
       get: vi.fn(),
       put: vi.fn(),
-      patch: vi.fn(),
+      delete: vi.fn(),
       mchid: '1900000100',
     };
     MockWxPayClient.mockImplementation(() => mockClient);
     service = new RetailStoreService(mockClient as unknown as WxPayClient);
   });
 
-  it('should create activity', async () => {
-    mockClient.post.mockResolvedValue({ data: { activity_id: 'act-001' } });
-    const result = await service.createActivity({ out_request_no: 'REQ001' });
-    expect(mockClient.post).toHaveBeenCalled();
-    expect(result.data.activity_id).toBe('act-001');
+  it('should add, list, and delete representatives', async () => {
+    mockClient.put.mockResolvedValue({ data: { add_time: '2024-01-15T10:00:00+08:00' } });
+    await service.addRepresentative('ACT001', { openid: 'openid-001' });
+    expect(mockClient.put).toHaveBeenCalledWith(
+      '/v3/marketing/goods-subsidy-activity/retail-store-act/ACT001/representative',
+      { openid: 'openid-001' },
+    );
+
+    mockClient.get.mockResolvedValue({ data: { data: [] } });
+    await service.listRepresentatives('ACT001', { offset: 0, limit: 10 });
+    expect(mockClient.get).toHaveBeenCalledWith(
+      '/v3/marketing/goods-subsidy-activity/retail-store-act/ACT001/representatives',
+      { offset: 0, limit: 10 },
+    );
+
+    mockClient.delete.mockResolvedValue({ data: { delete_time: '2024-01-15T11:00:00+08:00' } });
+    await service.deleteRepresentative('ACT001', { openid: 'openid-001' });
+    expect(mockClient.delete).toHaveBeenCalledWith(
+      '/v3/marketing/goods-subsidy-activity/retail-store-act/ACT001/representative',
+      undefined,
+      { openid: 'openid-001' },
+    );
   });
 
-  it('should query activity', async () => {
-    mockClient.get.mockResolvedValue({ data: { activity_id: 'act-001' } });
-    const result = await service.queryActivity('act-001');
-    expect(mockClient.get).toHaveBeenCalled();
-    expect(result.data.activity_id).toBe('act-001');
-  });
+  it('should add, list, get, delete stores and create materials', async () => {
+    mockClient.post.mockResolvedValue({ data: { brand_id: 'BRAND001' } });
+    await service.addStores('BRAND001', { stores: [{ store_code: 'STORE001' }] });
+    expect(mockClient.post).toHaveBeenCalledWith(
+      '/v3/marketing/goods-subsidy-activity/retail-store-act/BRAND001/stores',
+      { stores: [{ store_code: 'STORE001' }] },
+    );
 
-  it('should update activity', async () => {
-    mockClient.patch.mockResolvedValue({ data: {} });
-    await service.updateActivity('act-001', { activity_name: '新名称' });
-    expect(mockClient.patch).toHaveBeenCalled();
-  });
+    mockClient.get.mockResolvedValue({ data: { data: [] } });
+    await service.listStores('BRAND001', { limit: 20 });
+    expect(mockClient.get).toHaveBeenCalledWith(
+      '/v3/marketing/goods-subsidy-activity/retail-store-act/BRAND001/stores',
+      { limit: 20 },
+    );
 
-  it('should create qualification', async () => {
-    mockClient.post.mockResolvedValue({ data: { qualification_id: 'qual-001' } });
-    const result = await service.createQualification({ out_request_no: 'REQ002' });
-    expect(mockClient.post).toHaveBeenCalled();
-    expect(result.data.qualification_id).toBe('qual-001');
-  });
+    await service.getStore('BRAND001', 'STORE001');
+    expect(mockClient.get).toHaveBeenCalledWith(
+      '/v3/marketing/goods-subsidy-activity/retail-store-act/BRAND001/stores/STORE001',
+    );
 
-  it('should query qualification', async () => {
-    mockClient.get.mockResolvedValue({ data: { qualification_id: 'qual-001' } });
-    const result = await service.queryQualification('qual-001');
-    expect(mockClient.get).toHaveBeenCalled();
-    expect(result.data.qualification_id).toBe('qual-001');
+    mockClient.delete.mockResolvedValue({ data: {} });
+    await service.deleteStores('BRAND001', { stores: [{ store_code: 'STORE001' }] });
+    expect(mockClient.delete).toHaveBeenCalledWith(
+      '/v3/marketing/goods-subsidy-activity/retail-store-act/BRAND001/stores',
+      undefined,
+      { stores: [{ store_code: 'STORE001' }] },
+    );
+
+    await service.createMaterials('BRAND001', { out_request_no: 'MAT001', material_num: 10 });
+    expect(mockClient.post).toHaveBeenCalledWith(
+      '/v3/marketing/goods-subsidy-activity/retail-store-act/BRAND001/materials',
+      { out_request_no: 'MAT001', material_num: 10 },
+    );
   });
 });
 
-describe('ScanAndRideService', () => {
+describe('ScanAndRideService (智慧交通 / ETC 官方 API v3)', () => {
   let service: ScanAndRideService;
   let mockClient: {
     post: ReturnType<typeof vi.fn>;
     get: ReturnType<typeof vi.fn>;
-    put: ReturnType<typeof vi.fn>;
     mchid: string;
   };
 
@@ -354,56 +472,59 @@ describe('ScanAndRideService', () => {
     mockClient = {
       post: vi.fn(),
       get: vi.fn(),
-      put: vi.fn(),
       mchid: '1900000100',
     };
     MockWxPayClient.mockImplementation(() => mockClient);
     service = new ScanAndRideService(mockClient as unknown as WxPayClient);
   });
 
-  it('should create user service', async () => {
-    mockClient.post.mockResolvedValue({ data: { service_id: 'svc-001' } });
-    const result = await service.createUserService({
+  it('should preopen ETC contract', async () => {
+    mockClient.post.mockResolvedValue({ data: { open_id: 'user-001' } });
+    const req = {
       appid: 'wx123456',
-      sub_mchid: '1900000100',
-      out_request_no: 'REQ001',
       openid: 'user-001',
-      service_id: 'svc-001',
-    });
-    expect(mockClient.post).toHaveBeenCalled();
-    expect(result.data.service_id).toBe('svc-001');
+      plan_id: '123456',
+      plate_number: '粤B88888',
+    };
+    const result = await service.preopen(req);
+    expect(mockClient.post).toHaveBeenCalledWith('/v3/vehicle/etc/preopen', req);
+    expect(result.data.open_id).toBe('user-001');
   });
 
-  it('should query user service', async () => {
-    mockClient.get.mockResolvedValue({ data: { status: 'ACTIVE' } });
-    const result = await service.queryUserService('REQ001', {
-      sub_mchid: '1900000100',
-      service_id: 'svc-001',
+  it('should query user contracts and contract by id', async () => {
+    mockClient.get.mockResolvedValue({ data: { contract_id: 'CTR001' } });
+    await service.queryUserContracts('user-001', { plan_id: '123456' });
+    expect(mockClient.get).toHaveBeenCalledWith('/v3/vehicle/etc/users/user-001/contracts', {
+      plan_id: '123456',
     });
-    expect(mockClient.get).toHaveBeenCalled();
-    expect(result.data.status).toBe('ACTIVE');
+
+    await service.queryContract('CTR001', { sub_mchid: '1900000101' });
+    expect(mockClient.get).toHaveBeenCalledWith('/v3/vehicle/etc/contracts/CTR001', {
+      sub_mchid: '1900000101',
+    });
   });
 
-  it('should create transaction', async () => {
-    mockClient.post.mockResolvedValue({ data: { transaction_id: 'tx-001' } });
-    const result = await service.createTransaction({
+  it('should create highway transaction and query by out_trade_no / transaction_id', async () => {
+    mockClient.post.mockResolvedValue({ data: { transaction_id: 'TX001' } });
+    const req = {
+      out_trade_no: 'ETC_ORDER_001',
       appid: 'wx123456',
-      sub_mchid: '1900000100',
-      out_trade_no: 'TRADE001',
-      description: '乘车费用',
-      notify_url: 'https://example.com/notify',
-      amount: { total: 500 },
-      openid: 'user-001',
-      service_id: 'svc-001',
-    });
-    expect(mockClient.post).toHaveBeenCalled();
-    expect(result.data.transaction_id).toBe('tx-001');
-  });
+      contract_id: 'CTR001',
+      description: '高速通行费',
+      amount: { total: 3500, currency: 'CNY' },
+    };
+    const res = await service.createHighwayTransaction(req);
+    expect(mockClient.post).toHaveBeenCalledWith('/v3/vehicle/etc/transactions/highway', req);
+    expect(res.data.transaction_id).toBe('TX001');
 
-  it('should query transaction', async () => {
-    mockClient.get.mockResolvedValue({ data: { transaction_id: 'tx-001' } });
-    const result = await service.queryTransaction('TRADE001', { sub_mchid: '1900000100' });
-    expect(mockClient.get).toHaveBeenCalled();
-    expect(result.data.transaction_id).toBe('tx-001');
+    mockClient.get.mockResolvedValue({ data: { trade_state: 'SUCCESS' } });
+    await service.queryTransactionByOutTradeNo('ETC_ORDER_001');
+    expect(mockClient.get).toHaveBeenCalledWith(
+      '/v3/vehicle/etc/transactions/out-trade-no/ETC_ORDER_001',
+      undefined,
+    );
+
+    await service.queryTransactionById('TX001');
+    expect(mockClient.get).toHaveBeenCalledWith('/v3/vehicle/etc/transactions/id/TX001', undefined);
   });
 });
