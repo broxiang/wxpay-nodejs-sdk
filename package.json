@@ -1,6 +1,6 @@
 {
   "name": "wxpay-nodejs-sdk",
-  "version": "0.2.7",
+  "version": "0.3.0",
   "description": "Zero-dependency, strictly-typed WeChat Pay API v3 SDK for Node.js (ESM & CJS)",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",

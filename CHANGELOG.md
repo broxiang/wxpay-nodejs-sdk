@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [0.3.0](https://github.com/broxiang/wxpay-nodejs-sdk/compare/v0.2.7...v0.3.0) (2026-12-06)
+
+### ⚠ BREAKING CHANGES
+
+- **sdk:** Rewrote non-compliant services and PayScore/MedIns
+  bridge signatures to strictly match official WeChat Pay API v3 docs.
+
+### ✨ 新功能 (Features)
+
+- **sdk:** harden security and align services with WeChat Pay API v3 ([c48cee9](https://github.com/broxiang/wxpay-nodejs-sdk/commit/c48cee92138fff839f76a9b06ec7de55dc405320))
+
 ### 0.2.7 (2026-12-06)
 
 ### 🐛 Bug 修复 (Bug Fixes)
